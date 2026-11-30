@@ -8,8 +8,6 @@ const SPECIALTY_STYLES = [
   { match: 'neuro', iconKey: 'brain', color: '#3b82f6' },
   { match: 'oftalmo', iconKey: 'eye', color: '#06b6d4' },
   { match: 'gineco', iconKey: 'stethoscope', color: '#ec4899' },
-  { match: 'psico', iconKey: 'brain', color: '#6366f1' },
-  { match: 'fisio', iconKey: 'activity', color: '#14b8a6' },
 ]
 
 function getSpecialtyVisual(nome = '') {
@@ -43,6 +41,7 @@ function normalizeDoctor(dto) {
     location: dto.localizacao || 'Atendimento Presencial',
     bio: dto.biografia || '',
     consultationFee: dto.valorConsulta ?? null,
+    status: 'active',
   }
 }
 
@@ -66,7 +65,7 @@ function normalizeAppointment(dto) {
   return {
     id: dto.id,
     doctorId: dto.profissionalId,
-    doctor: dto.profissionalNome || 'Profissional',
+    doctor: dto.profissionalNome || 'Médico',
     patientId: dto.pacienteId,
     patient: dto.pacienteNome || 'Paciente',
     specialty: 'Consulta Médica',
@@ -96,6 +95,34 @@ export async function listarMedicosPorEspecialidade(especialidadeId) {
   return Array.isArray(data) ? data.map(normalizeDoctor) : []
 }
 
+export async function cadastrarMedico({
+  nome,
+  cpf,
+  email,
+  senha,
+  telefone,
+  registroProfissional,
+  biografia,
+  valorConsulta,
+  especialidades,
+}) {
+  const created = await apiFetch('/medicos', {
+    method: 'POST',
+    body: JSON.stringify({
+      nome: nome.trim(),
+      cpf: cpf?.trim() || null,
+      email: email.trim(),
+      senha,
+      telefone: telefone?.trim() || null,
+      registroProfissional: registroProfissional?.trim() || null,
+      biografia: biografia?.trim() || null,
+      valorConsulta: valorConsulta ? Number(valorConsulta) : null,
+      especialidades: Array.isArray(especialidades) ? especialidades.map(Number) : [],
+    }),
+  })
+  return normalizeDoctor(created)
+}
+
 export async function buscarHorariosDisponiveis(medicoId, dataISO) {
   const data = await apiFetch(`/api/agendas/medico/${medicoId}/data/${dataISO}`)
   const horarios = Array.isArray(data?.horarios) ? data.horarios : []
@@ -103,6 +130,19 @@ export async function buscarHorariosDisponiveis(medicoId, dataISO) {
     time: (h.horario || '').slice(0, 5),
     available: Boolean(h.disponivel),
   }))
+}
+
+export async function criarHorarioAgenda({ profissionalId, data, horario, disponivel = true }) {
+  const horarioFormatado = horario.length === 5 ? `${horario}:00` : horario
+  return apiFetch('/api/agendas', {
+    method: 'POST',
+    body: JSON.stringify({
+      data,
+      horario: horarioFormatado,
+      disponivel,
+      profissional: { id: profissionalId },
+    }),
+  })
 }
 
 export async function agendarConsulta({ profissionalId, data, horario }) {

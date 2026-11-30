@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useApp } from '../AppContext'
-import { Card, Btn, Badge, Avatar, Input, Modal, StatCard, PageHeader, Tabs, Table } from '../components/ui'
-import { useToast } from '../components/useToast'
-import { Users, Calendar, Plus, Search, Edit3, CheckCircle, X, AlertCircle, Download, Stethoscope } from 'lucide-react'
 import {
-  AreaChart,
-  Area,
+  cadastrarMedico,
+  listarEspecialidades,
+  listarHistoricoConsultas,
+  listarTodosMedicos,
+} from '../services/clinicService'
+import { Card, Btn, Badge, Avatar, Input, Modal, StatCard, PageHeader, Tabs, Table, EmptyState } from '../components/ui'
+import { useToast } from '../components/useToast'
+import { Users, Calendar, Plus, Search, CheckCircle, AlertCircle, Download, Stethoscope } from 'lucide-react'
+import {
   BarChart,
   Bar,
   PieChart,
@@ -18,346 +22,171 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 
-// ── Data ──────────────────────────────────────────────────────────────────────
-const consultationsData = [
-  { month: 'Abr', total: 342, completed: 298, cancelled: 44 },
-  { month: 'Mai', total: 398, completed: 361, cancelled: 37 },
-  { month: 'Jun', total: 415, completed: 380, cancelled: 35 },
-  { month: 'Jul', total: 389, completed: 352, cancelled: 37 },
-  { month: 'Ago', total: 441, completed: 409, cancelled: 32 },
-  { month: 'Set', total: 467, completed: 432, cancelled: 35 },
-]
-
-const specialtyData = [
-  { name: 'Cardiologia', value: 24, color: '#ef4444' },
-  { name: 'Dermatologia', value: 18, color: '#8b5cf6' },
-  { name: 'Ortopedia', value: 21, color: '#f59e0b' },
-  { name: 'Pediatria', value: 15, color: '#10b981' },
-  { name: 'Neurologia', value: 12, color: '#3b82f6' },
-  { name: 'Outros', value: 10, color: '#6b7280' },
-]
-
-const weeklyData = [
-  { day: 'Seg', consultas: 82 },
-  { day: 'Ter', consultas: 91 },
-  { day: 'Qua', consultas: 88 },
-  { day: 'Qui', consultas: 95 },
-  { day: 'Sex', consultas: 74 },
-  { day: 'Sáb', consultas: 37 },
-]
-
-const adminDoctors = [
-  { id: 1, name: 'Dr. Carlos Mendes', specialty: 'Cardiologia', crm: 'CRM-SP 45823', patients: 247, status: 'active' },
-  { id: 2, name: 'Dra. Marina Silva', specialty: 'Dermatologia', crm: 'CRM-SP 38291', patients: 198, status: 'active' },
-  { id: 3, name: 'Dr. Rafael Torres', specialty: 'Ortopedia', crm: 'CRM-SP 52047', patients: 312, status: 'active' },
-  { id: 4, name: 'Dra. Juliana Costa', specialty: 'Pediatria', crm: 'CRM-SP 29384', patients: 156, status: 'active' },
-  { id: 5, name: 'Dr. Marcos Oliveira', specialty: 'Neurologia', crm: 'CRM-SP 61823', patients: 289, status: 'active' },
-  {
-    id: 6,
-    name: 'Dra. Fernanda Lima',
-    specialty: 'Ginecologia',
-    crm: 'CRM-SP 44912',
-    patients: 203,
-    status: 'inactive',
-  },
-  {
-    id: 7,
-    name: 'Dr. André Vieira',
-    specialty: 'Clínica Geral',
-    crm: 'CRM-SP 33871',
-    patients: 421,
-    status: 'pending',
-  },
-]
-
-const adminPatients = [
-  { id: 1, name: 'Xiko Pikadinha', lastVisit: '12/09/2026', status: 'active' },
-  { id: 2, name: 'Roberto Andrade', lastVisit: '12/09/2026', status: 'active' },
-  { id: 3, name: 'Luciana Ferreira', lastVisit: '12/09/2026', status: 'active' },
-  { id: 4, name: 'Marcelo Santos', lastVisit: '12/09/2026', status: 'active' },
-  { id: 5, name: 'Carla Mendonça', lastVisit: '12/09/2026', status: 'new' },
-  { id: 6, name: 'Eduardo Lima', lastVisit: '12/09/2026', status: 'active' },
-  { id: 7, name: 'Patrícia Souza', lastVisit: '05/08/2026', status: 'inactive' },
-]
-
-const adminConsultations = [
-  {
-    id: 1,
-    patient: 'Roberto Andrade',
-    doctor: 'Dr. Bilola Cilola',
-    specialty: 'Cardiologia',
-    date: '12/09/2026',
-    time: '08:30',
-    status: 'completed',
-  },
-  {
-    id: 2,
-    patient: 'Marcelo Santos',
-    doctor: 'Dr. Bilola Cilola',
-    specialty: 'Cardiologia',
-    date: '12/09/2026',
-    time: '09:30',
-    status: 'in-progress',
-  },
-  {
-    id: 3,
-    patient: 'Carla Mendonça',
-    doctor: 'Dr. Bilola Cilola',
-    specialty: 'Cardiologia',
-    date: '12/09/2026',
-    time: '10:00',
-    status: 'waiting',
-  },
-  {
-    id: 4,
-    patient: 'Ana Beatriz Santos',
-    doctor: 'Dra. Marina Silva',
-    specialty: 'Dermatologia',
-    date: '15/10/2026',
-    time: '09:30',
-    status: 'confirmed',
-  },
-  {
-    id: 5,
-    patient: 'Eduardo Lima',
-    doctor: 'Dr. Rafael Torres',
-    specialty: 'Ortopedia',
-    date: '15/10/2026',
-    time: '11:00',
-    status: 'pending',
-  },
-  {
-    id: 6,
-    patient: 'Luciana Ferreira',
-    doctor: 'Dra. Fernanda Lima',
-    specialty: 'Ginecologia',
-    date: '20/10/2026',
-    time: '14:00',
-    status: 'pending',
-  },
-]
-
 const statusBadge = {
   active: 'success',
   inactive: 'neutral',
   pending: 'warning',
   new: 'info',
   completed: 'success',
-  'in-progress': 'accent',
-  waiting: 'warning',
-  confirmed: 'primary',
+  scheduled: 'primary',
   cancelled: 'danger',
 }
+
 const statusLabel = {
   active: 'Ativo',
   inactive: 'Inativo',
   pending: 'Pendente',
   new: 'Novo',
   completed: 'Realizado',
-  'in-progress': 'Em andamento',
-  waiting: 'Aguardando',
-  confirmed: 'Confirmado',
+  scheduled: 'Agendado',
   cancelled: 'Cancelado',
 }
 
 // ── Admin Dashboard ───────────────────────────────────────────────────────────
 export function AdminDashboard() {
   const { user } = useApp()
-  const { show, ToastEl } = useToast()
-  const [pending, setPending] = useState(adminConsultations.filter((c) => c.status === 'pending'))
-  const pendingApprovals = pending.length
+  const [doctors, setDoctors] = useState([])
+  const [specialties, setSpecialties] = useState([])
+  const [consultations, setConsultations] = useState([])
+  const [loading, setLoading] = useState(true)
 
-  const resolve = (id, approved) => {
-    setPending((list) => list.filter((c) => c.id !== id))
-    show(approved ? 'Consulta aprovada!' : 'Consulta recusada.', approved ? 'success' : 'error')
-  }
+  useEffect(() => {
+    let active = true
+    Promise.allSettled([listarTodosMedicos(), listarEspecialidades(), listarHistoricoConsultas()])
+      .then(([docsRes, specsRes, consRes]) => {
+        if (!active) return
+        if (docsRes.status === 'fulfilled') setDoctors(docsRes.value)
+        if (specsRes.status === 'fulfilled') setSpecialties(specsRes.value)
+        if (consRes.status === 'fulfilled') setConsultations(consRes.value)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const todayISO = new Date().toISOString().split('T')[0]
+  const todayCount = consultations.filter((c) => c.dateISO === todayISO && c.status !== 'cancelled').length
+  const scheduledCount = consultations.filter((c) => c.status === 'scheduled').length
+
+  const specialtyChartData = specialties
+    .filter((s) => s.count > 0)
+    .map((s) => ({
+      name: s.name,
+      value: s.count,
+      color: s.color,
+    }))
+
+  const statusChartData = [
+    { name: 'Agendadas', total: consultations.filter((c) => c.status === 'scheduled').length },
+    { name: 'Realizadas', total: consultations.filter((c) => c.status === 'completed').length },
+    { name: 'Canceladas', total: consultations.filter((c) => c.status === 'cancelled').length },
+  ]
 
   return (
     <div className="max-w-5xl mx-auto">
-      {ToastEl}
-      <PageHeader title={`Painel Administrativo`} subtitle={`Olá, ${user.name} — visão geral da clínica`} />
+      <PageHeader title="Painel Administrativo" subtitle={`Olá, ${user.name} — visão geral da clínica`} />
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <StatCard label="Médicos Ativos" value={doctors.length} icon={<Stethoscope size={20} />} color="accent" />
+        <StatCard label="Especialidades" value={specialties.length} icon={<Users size={20} />} color="primary" />
+        <StatCard label="Consultas Hoje" value={todayCount} icon={<Calendar size={20} />} color="success" />
         <StatCard
-          label="Pacientes Ativos"
-          value="12.400"
-          icon={<Users size={20} />}
-          trend="148 este mês"
-          trendUp
-          color="primary"
-        />
-        <StatCard
-          label="Médicos Ativos"
-          value="34"
-          icon={<Stethoscope size={20} />}
-          trend="2 novos"
-          trendUp
-          color="accent"
-        />
-        <StatCard
-          label="Consultas Hoje"
-          value="467"
-          icon={<Calendar size={20} />}
-          trend="6% vs ontem"
-          trendUp
-          color="success"
-        />
-        <StatCard
-          label="Aprovações Pendentes"
-          value={pendingApprovals}
+          label="Agendamentos Ativos"
+          value={scheduledCount}
           icon={<AlertCircle size={20} />}
           color="warning"
         />
       </div>
 
-      {/* Pending approvals */}
-      {pendingApprovals > 0 && (
-        <Card className="p-5 mb-6 border-l-4 border-l-warning">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold text-gray-900" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-              Aprovações Pendentes{' '}
-              <span className="ml-2 bg-warning text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                {pendingApprovals}
-              </span>
-            </h3>
-          </div>
-          <div className="space-y-2">
-            {pending.map((c) => (
-              <div key={c.id} className="flex items-center justify-between gap-4 p-3 bg-warning-light rounded-xl">
-                <div className="flex items-center gap-3">
-                  <Avatar name={c.patient} size="sm" />
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">{c.patient}</p>
-                    <p className="text-xs text-gray-500">
-                      {c.doctor} · {c.date} {c.time}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Btn size="sm" variant="accent" icon={<CheckCircle size={14} />} onClick={() => resolve(c.id, true)}>
-                    Aprovar
-                  </Btn>
-                  <Btn size="sm" variant="outline" icon={<X size={14} />} onClick={() => resolve(c.id, false)}>
-                    Recusar
-                  </Btn>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
       {/* Charts */}
       <div className="grid lg:grid-cols-3 gap-6 mb-6">
         <Card className="p-5 lg:col-span-2">
           <h3 className="font-semibold text-gray-900 mb-5" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-            Consultas — Últimos 6 Meses
+            Consultas por Status
           </h3>
           <ResponsiveContainer width="100%" height={200}>
-            <AreaChart data={consultationsData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }} />
-              <Area
-                type="monotone"
-                dataKey="completed"
-                stackId="1"
-                stroke="#0e9f8e"
-                fill="#0e9f8e"
-                fillOpacity={0.2}
-                name="Realizadas"
-              />
-              <Area
-                type="monotone"
-                dataKey="cancelled"
-                stackId="2"
-                stroke="#ef4444"
-                fill="#ef4444"
-                fillOpacity={0.2}
-                name="Canceladas"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </Card>
-
-        <Card className="p-5">
-          <h3 className="font-semibold text-gray-900 mb-5" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-            Por Especialidade
-          </h3>
-          <ResponsiveContainer width="100%" height={160}>
-            <PieChart>
-              <Pie
-                data={specialtyData}
-                cx="50%"
-                cy="50%"
-                innerRadius={40}
-                outerRadius={70}
-                paddingAngle={3}
-                dataKey="value"
-              >
-                {specialtyData.map((entry, i) => (
-                  <Cell key={i} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} formatter={(v) => [`${v}%`, '']} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="space-y-1.5 mt-2">
-            {specialtyData.slice(0, 4).map((s) => (
-              <div key={s.name} className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full" style={{ background: s.color }} />
-                  {s.name}
-                </span>
-                <span className="font-medium text-gray-700">{s.value}%</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      {/* Weekly bar + recent */}
-      <div className="grid lg:grid-cols-2 gap-6">
-        <Card className="p-5">
-          <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-            Consultas Esta Semana
-          </h3>
-          <ResponsiveContainer width="100%" height={160}>
-            <BarChart data={weeklyData} margin={{ top: 0, right: 0, left: -25, bottom: 0 }}>
+            <BarChart data={statusChartData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
-              <XAxis dataKey="day" tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
-              <Bar dataKey="consultas" fill="#1a3a6b" radius={[4, 4, 0, 0]} name="Consultas" />
+              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }} />
+              <Bar dataKey="total" fill="#1a3a6b" radius={[6, 6, 0, 0]} name="Consultas" />
             </BarChart>
           </ResponsiveContainer>
         </Card>
 
         <Card className="p-5">
-          <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-            Atendimentos Recentes
+          <h3 className="font-semibold text-gray-900 mb-5" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+            Médicos por Especialidade
           </h3>
-          <div className="space-y-3">
-            {adminConsultations
-              .filter((c) => c.status !== 'pending')
-              .slice(0, 4)
-              .map((c) => (
-                <div key={c.id} className="flex items-center gap-3">
-                  <Avatar name={c.patient} size="sm" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-900 truncate">{c.patient}</p>
-                    <p className="text-xs text-gray-400">
-                      {c.doctor} · {c.date}
-                    </p>
+          {specialtyChartData.length === 0 ? (
+            <p className="text-xs text-gray-400 py-12 text-center">Nenhum médico vinculado a especialidades.</p>
+          ) : (
+            <>
+              <ResponsiveContainer width="100%" height={160}>
+                <PieChart>
+                  <Pie
+                    data={specialtyChartData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={40}
+                    outerRadius={70}
+                    paddingAngle={3}
+                    dataKey="value"
+                  >
+                    {specialtyChartData.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="space-y-1.5 mt-2">
+                {specialtyChartData.slice(0, 4).map((s) => (
+                  <div key={s.name} className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5">
+                      <div className="w-2 h-2 rounded-full" style={{ background: s.color }} />
+                      {s.name}
+                    </span>
+                    <span className="font-medium text-gray-700">{s.value}</span>
                   </div>
-                  <Badge variant={statusBadge[c.status]}>{statusLabel[c.status]}</Badge>
-                </div>
-              ))}
-          </div>
+                ))}
+              </div>
+            </>
+          )}
         </Card>
       </div>
+
+      {/* Recent consultations */}
+      <Card className="p-5">
+        <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+          Atendimentos Recentes
+        </h3>
+        {loading ? (
+          <p className="text-sm text-gray-500">Carregando atendimentos...</p>
+        ) : consultations.length === 0 ? (
+          <p className="text-sm text-gray-400">Nenhuma consulta registrada até o momento.</p>
+        ) : (
+          <div className="space-y-3">
+            {consultations.slice(0, 5).map((c) => (
+              <div key={c.id} className="flex items-center gap-3">
+                <Avatar name={c.patient} size="sm" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-900 truncate">{c.patient}</p>
+                  <p className="text-xs text-gray-400">
+                    {c.doctor} · {c.date} às {c.time}
+                  </p>
+                </div>
+                <Badge variant={statusBadge[c.status] || 'primary'}>{statusLabel[c.status] || c.status}</Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
     </div>
   )
 }
@@ -365,66 +194,93 @@ export function AdminDashboard() {
 // ── Admin Doctors ──────────────────────────────────────────────────────────────
 export function AdminDoctorsPage() {
   const { show, ToastEl } = useToast()
-  const [doctors, setDoctors] = useState(adminDoctors)
+  const [doctors, setDoctors] = useState([])
+  const [specialties, setSpecialties] = useState([])
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState(null) // cópia do médico que está sendo editado
+  const [selected, setSelected] = useState(null)
+
   const [showAdd, setShowAdd] = useState(false)
-  const emptyForm = { name: '', crm: '', specialty: '', email: '', phone: '' }
+  const [saving, setSaving] = useState(false)
+  const emptyForm = {
+    name: '',
+    cpf: '',
+    email: '',
+    password: '',
+    phone: '',
+    crm: '',
+    specialtyId: '',
+    consultationFee: '',
+    bio: '',
+  }
   const [newDoc, setNewDoc] = useState(emptyForm)
   const [addError, setAddError] = useState('')
 
+  useEffect(() => {
+    let active = true
+    Promise.all([listarTodosMedicos(), listarEspecialidades()])
+      .then(([docsList, specsList]) => {
+        if (!active) return
+        setDoctors(docsList)
+        setSpecialties(specsList)
+      })
+      .catch(() => {
+        // Mantém lista vazia em caso de falha
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   const filtered = doctors.filter(
     (d) =>
-      d.name.toLowerCase().includes(search.toLowerCase()) || d.specialty.toLowerCase().includes(search.toLowerCase()),
+      d.name.toLowerCase().includes(search.toLowerCase()) ||
+      d.specialty.toLowerCase().includes(search.toLowerCase()) ||
+      d.crm.toLowerCase().includes(search.toLowerCase()),
   )
 
-  const toggleStatus = (id) => {
-    const doc = doctors.find((d) => d.id === id)
-    if (!doc) return
-    const activate = doc.status !== 'active'
-    setDoctors((list) => list.map((d) => (d.id === id ? { ...d, status: activate ? 'active' : 'inactive' } : d)))
-    setSelected(null)
-    show(`${doc.name} ${activate ? 'ativado' : 'desativado'}!`, 'info')
-  }
-
-  const saveEdit = () => {
-    if (!selected.name.trim() || !selected.crm.trim() || !selected.specialty.trim()) return
-    setDoctors((list) =>
-      list.map((d) =>
-        d.id === selected.id
-          ? { ...d, name: selected.name.trim(), crm: selected.crm.trim(), specialty: selected.specialty.trim() }
-          : d,
-      ),
-    )
-    setSelected(null)
-    show('Médico atualizado!', 'success')
-  }
-
-  const addDoctor = () => {
-    if (
-      !newDoc.name.trim() ||
-      !newDoc.crm.trim() ||
-      !newDoc.specialty.trim() ||
-      !/^\S+@\S+\.\S+$/.test(newDoc.email.trim())
-    ) {
-      setAddError('Preencha nome, CRM, especialidade e um e-mail válido.')
+  const addDoctor = async () => {
+    if (!newDoc.name.trim() || !/^\S+@\S+\.\S+$/.test(newDoc.email.trim())) {
+      setAddError('Informe o nome completo e um e-mail válido.')
       return
     }
-    setDoctors((list) => [
-      ...list,
-      {
-        id: Date.now(),
-        name: newDoc.name.trim(),
-        specialty: newDoc.specialty.trim(),
-        crm: newDoc.crm.trim(),
-        patients: 0,
-        status: 'active',
-      },
-    ])
-    setNewDoc(emptyForm)
+    if (newDoc.password.length < 8 || newDoc.password.length > 72) {
+      setAddError('A senha deve ter entre 8 e 72 caracteres.')
+      return
+    }
+    if (!newDoc.specialtyId) {
+      setAddError('Selecione uma especialidade para o médico.')
+      return
+    }
+
+    setSaving(true)
     setAddError('')
-    setShowAdd(false)
-    show('Médico cadastrado com sucesso!', 'success')
+    try {
+      const created = await cadastrarMedico({
+        nome: newDoc.name,
+        cpf: newDoc.cpf,
+        email: newDoc.email,
+        senha: newDoc.password,
+        telefone: newDoc.phone,
+        registroProfissional: newDoc.crm,
+        biografia: newDoc.bio,
+        valorConsulta: newDoc.consultationFee,
+        especialidades: [Number(newDoc.specialtyId)],
+      })
+
+      setDoctors((list) => [...list, created])
+      setNewDoc(emptyForm)
+      setShowAdd(false)
+      show('Médico cadastrado com sucesso!', 'success')
+    } catch (err) {
+      const fieldErrors = err.campos ? Object.values(err.campos).join(' · ') : ''
+      setAddError(fieldErrors || err.message || 'Erro ao cadastrar médico.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const setNew = (k) => (e) => {
@@ -446,107 +302,94 @@ export function AdminDoctorsPage() {
       />
       <div className="mb-5">
         <Input
-          placeholder="Buscar médico ou especialidade..."
+          placeholder="Buscar médico, CRM ou especialidade..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           prefix={<Search size={16} />}
         />
       </div>
-      <Card>
-        <Table
-          cols={[
-            {
-              key: 'name',
-              label: 'Médico',
-              render: (r) => (
-                <div className="flex items-center gap-3">
-                  <Avatar name={r.name} size="sm" />
-                  <div>
-                    <p className="font-medium text-gray-900">{r.name}</p>
-                    <p className="text-xs text-gray-400">{r.crm}</p>
-                  </div>
-                </div>
-              ),
-            },
-            { key: 'specialty', label: 'Especialidade' },
-            { key: 'patients', label: 'Pacientes', render: (r) => <span className="font-semibold">{r.patients}</span> },
-            {
-              key: 'status',
-              label: 'Status',
-              render: (r) => <Badge variant={statusBadge[r.status]}>{statusLabel[r.status]}</Badge>,
-            },
-            {
-              key: 'actions',
-              label: '',
-              render: (r) => (
-                <div className="flex gap-1">
-                  <button
-                    title="Editar"
-                    onClick={() => setSelected({ ...r })}
-                    className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-primary transition"
-                  >
-                    <Edit3 size={16} />
-                  </button>
-                  <button
-                    title={r.status === 'active' ? 'Desativar' : 'Ativar'}
-                    onClick={() => toggleStatus(r.id)}
-                    className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-danger transition"
-                  >
-                    {r.status === 'active' ? <X size={16} /> : <CheckCircle size={16} />}
-                  </button>
-                </div>
-              ),
-            },
-          ]}
-          data={filtered}
-          onRowClick={(r) => setSelected({ ...r })}
-        />
-      </Card>
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} title="Editar Médico" size="md">
+      {loading ? (
+        <p className="text-sm text-gray-500">Carregando médicos...</p>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={<Stethoscope size={32} />}
+          title="Nenhum médico encontrado"
+          description="Cadastre médicos clicando em Novo Médico."
+        />
+      ) : (
+        <Card>
+          <Table
+            cols={[
+              {
+                key: 'name',
+                label: 'Médico',
+                render: (r) => (
+                  <div className="flex items-center gap-3">
+                    <Avatar name={r.name} size="sm" />
+                    <div>
+                      <p className="font-medium text-gray-900">{r.name}</p>
+                      <p className="text-xs text-gray-400">{r.crm}</p>
+                    </div>
+                  </div>
+                ),
+              },
+              { key: 'specialty', label: 'Especialidade' },
+              {
+                key: 'consultationFee',
+                label: 'Valor Consulta',
+                render: (r) =>
+                  r.consultationFee != null
+                    ? `R$ ${Number(r.consultationFee).toFixed(2).replace('.', ',')}`
+                    : '—',
+              },
+              {
+                key: 'status',
+                label: 'Status',
+                render: (r) => <Badge variant={statusBadge[r.status]}>{statusLabel[r.status]}</Badge>,
+              },
+            ]}
+            data={filtered}
+            onRowClick={(r) => setSelected(r)}
+          />
+        </Card>
+      )}
+
+      {/* Modal Detalhes */}
+      <Modal open={!!selected} onClose={() => setSelected(null)} title="Detalhes do Médico" size="md">
         {selected && (
-          <div>
-            <div className="flex items-center gap-3 mb-5 pb-5 border-b border-gray-100">
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 pb-4 border-b border-gray-100">
               <Avatar name={selected.name} size="lg" />
-              <div>
+              <div className="flex-1">
                 <p className="font-bold text-gray-900">{selected.name}</p>
-                <p className="text-gray-500 text-sm">{selected.specialty}</p>
+                <p className="text-gray-500 text-sm">{selected.specialties.join(', ') || selected.specialty}</p>
               </div>
               <Badge variant={statusBadge[selected.status]}>{statusLabel[selected.status]}</Badge>
             </div>
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <Input
-                label="Nome"
-                value={selected.name}
-                onChange={(e) => setSelected({ ...selected, name: e.target.value })}
-              />
-              <Input
-                label="CRM"
-                value={selected.crm}
-                onChange={(e) => setSelected({ ...selected, crm: e.target.value })}
-              />
-              <Input
-                label="Especialidade"
-                value={selected.specialty}
-                onChange={(e) => setSelected({ ...selected, specialty: e.target.value })}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Btn variant="primary" className="flex-1 justify-center" onClick={saveEdit}>
-                Salvar
-              </Btn>
-              <Btn
-                variant={selected.status === 'active' ? 'danger' : 'accent'}
-                icon={selected.status === 'active' ? <X size={14} /> : <CheckCircle size={14} />}
-                onClick={() => toggleStatus(selected.id)}
-              >
-                {selected.status === 'active' ? 'Desativar' : 'Ativar'}
-              </Btn>
-            </div>
+            {[
+              ['CRM', selected.crm],
+              ['E-mail', selected.email || '—'],
+              ['Telefone', selected.phone || '—'],
+              ['Localização', selected.location || '—'],
+              [
+                'Valor da consulta',
+                selected.consultationFee != null
+                  ? `R$ ${Number(selected.consultationFee).toFixed(2).replace('.', ',')}`
+                  : 'Não informado',
+              ],
+            ].map(([label, val]) => (
+              <div key={label} className="flex justify-between text-sm">
+                <span className="text-gray-500">{label}</span>
+                <span className="font-medium text-gray-900">{val}</span>
+              </div>
+            ))}
+            {selected.bio && <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl">{selected.bio}</p>}
           </div>
         )}
       </Modal>
 
+      {/* Modal Cadastro */}
       <Modal
         open={showAdd}
         onClose={() => {
@@ -560,30 +403,77 @@ export function AdminDoctorsPage() {
           {addError && (
             <div className="px-4 py-3 bg-danger-light text-danger rounded-lg text-sm font-medium">{addError}</div>
           )}
+
           <div className="grid grid-cols-2 gap-4">
             <Input
-              label="Nome completo"
+              label="Nome completo *"
               placeholder="Dr. Nome Sobrenome"
               value={newDoc.name}
               onChange={setNew('name')}
             />
-            <Input label="CRM" placeholder="CRM-SP 00000" value={newDoc.crm} onChange={setNew('crm')} />
+            <Input label="CRM" placeholder="CRM-BA 00000" value={newDoc.crm} onChange={setNew('crm')} />
             <Input
-              label="Especialidade"
-              placeholder="Cardiologia"
-              value={newDoc.specialty}
-              onChange={setNew('specialty')}
-            />
-            <Input
-              label="E-mail"
+              label="E-mail *"
               type="email"
               placeholder="medico@email.com"
               value={newDoc.email}
               onChange={setNew('email')}
             />
-            <Input label="Telefone" placeholder="(11) 9xxxx-xxxx" value={newDoc.phone} onChange={setNew('phone')} />
+            <Input
+              label="Senha de acesso *"
+              type="password"
+              placeholder="Mínimo 8 caracteres"
+              value={newDoc.password}
+              onChange={setNew('password')}
+            />
+            <Input label="Telefone" placeholder="(71) 99999-9999" value={newDoc.phone} onChange={setNew('phone')} />
+            <Input label="CPF" placeholder="000.000.000-00" value={newDoc.cpf} onChange={setNew('cpf')} />
+
+            <div>
+              <label className="text-xs font-semibold text-gray-600 block mb-1.5">Especialidade *</label>
+              <select
+                value={newDoc.specialtyId}
+                onChange={setNew('specialtyId')}
+                className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white text-gray-900 outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+              >
+                <option value="">Selecione...</option>
+                {specialties.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <Input
+              label="Valor da consulta (R$)"
+              type="number"
+              step="0.01"
+              min="0.01"
+              placeholder="150.00"
+              value={newDoc.consultationFee}
+              onChange={setNew('consultationFee')}
+            />
           </div>
-          <Btn variant="accent" className="w-full justify-center" icon={<CheckCircle size={16} />} onClick={addDoctor}>
+
+          <div>
+            <label className="text-xs font-semibold text-gray-600 block mb-1.5">Biografia</label>
+            <textarea
+              value={newDoc.bio}
+              onChange={setNew('bio')}
+              placeholder="Formação acadêmica e experiência clínica..."
+              rows={2}
+              className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 resize-none outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+            />
+          </div>
+
+          <Btn
+            variant="accent"
+            className="w-full justify-center"
+            icon={<CheckCircle size={16} />}
+            loading={saving}
+            onClick={addDoctor}
+          >
             Cadastrar Médico
           </Btn>
         </div>
@@ -594,97 +484,41 @@ export function AdminDoctorsPage() {
 
 // ── Admin Patients ─────────────────────────────────────────────────────────────
 export function AdminPatientsPage() {
-  const { show, ToastEl } = useToast()
-  const [patients, setPatients] = useState(adminPatients)
-  const [search, setSearch] = useState('')
-  const [tab, setTab] = useState('all')
-
-  const filtered = patients.filter((p) => {
-    const q = search.toLowerCase()
-    const matchSearch = p.name.toLowerCase().includes(q)
-    const matchTab = tab === 'all' || p.status === tab
-    return matchSearch && matchTab
-  })
-
-  const toggleStatus = (id) => {
-    const patient = patients.find((p) => p.id === id)
-    if (!patient) return
-    const activate = patient.status === 'inactive'
-    setPatients((list) => list.map((p) => (p.id === id ? { ...p, status: activate ? 'active' : 'inactive' } : p)))
-    show(`${patient.name} ${activate ? 'ativado' : 'desativado'}!`, 'info')
-  }
-
   return (
     <div className="max-w-5xl mx-auto">
-      {ToastEl}
-      <PageHeader title="Gestão de Pacientes" subtitle={`${patients.length} pacientes cadastrados`} />
-      <div className="flex flex-col sm:flex-row gap-3 mb-5">
-        <Input
-          placeholder="Buscar por nome..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          prefix={<Search size={16} />}
-          className="flex-1"
-        />
-        <Tabs
-          tabs={[
-            { key: 'all', label: 'Todos' },
-            { key: 'active', label: 'Ativos' },
-            { key: 'new', label: 'Novos' },
-            { key: 'inactive', label: 'Inativos' },
-          ]}
-          active={tab}
-          onChange={setTab}
-        />
-      </div>
-      <Card>
-        <Table
-          cols={[
-            {
-              key: 'name',
-              label: 'Paciente',
-              render: (r) => (
-                <div className="flex items-center gap-3">
-                  <Avatar name={r.name} size="sm" />
-                  <p className="font-medium text-gray-900">{r.name}</p>
-                </div>
-              ),
-            },
-            { key: 'lastVisit', label: 'Última Consulta' },
-            {
-              key: 'status',
-              label: 'Status',
-              render: (r) => <Badge variant={statusBadge[r.status]}>{statusLabel[r.status]}</Badge>,
-            },
-            {
-              key: 'actions',
-              label: '',
-              render: (r) => (
-                <div className="flex gap-1">
-                  <button
-                    title={r.status === 'inactive' ? 'Ativar' : 'Desativar'}
-                    onClick={() => toggleStatus(r.id)}
-                    className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-danger transition"
-                  >
-                    {r.status === 'inactive' ? <CheckCircle size={16} /> : <X size={16} />}
-                  </button>
-                </div>
-              ),
-            },
-          ]}
-          data={filtered}
-        />
-      </Card>
+      <PageHeader title="Gestão de Pacientes" subtitle="Cadastro e acompanhamento de pacientes" />
+      <EmptyState
+        icon={<Users size={32} />}
+        title="Listagem geral indisponível no backend"
+        description="O PacienteController possui apenas cadastro (POST /pacientes). Adicione um endpoint GET /pacientes no servidor para listar os pacientes aqui."
+      />
     </div>
   )
 }
 
 // ── Admin Consultations ────────────────────────────────────────────────────────
 export function AdminConsultationsPage() {
-  const { show, ToastEl } = useToast()
-  const [consultations, setConsultations] = useState(adminConsultations)
+  const [consultations, setConsultations] = useState([])
+  const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('all')
   const [search, setSearch] = useState('')
+
+  useEffect(() => {
+    let active = true
+    listarHistoricoConsultas()
+      .then((list) => {
+        if (active) setConsultations(list)
+      })
+      .catch(() => {
+        if (active) setConsultations([])
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const filtered = consultations.filter((c) => {
     const q = search.toLowerCase()
@@ -693,15 +527,9 @@ export function AdminConsultationsPage() {
     )
   })
 
-  const setStatus = (id, status, message, type) => {
-    setConsultations((list) => list.map((c) => (c.id === id ? { ...c, status } : c)))
-    show(message, type)
-  }
-
   return (
     <div className="max-w-5xl mx-auto">
-      {ToastEl}
-      <PageHeader title="Gestão de Consultas" subtitle="Controle e aprovação de agendamentos" />
+      <PageHeader title="Gestão de Consultas" subtitle="Visão geral dos agendamentos da clínica" />
       <div className="flex flex-col sm:flex-row gap-3 mb-5">
         <Input
           placeholder="Buscar paciente ou médico..."
@@ -712,9 +540,8 @@ export function AdminConsultationsPage() {
         />
         <Tabs
           tabs={[
-            { key: 'all', label: 'Todos' },
-            { key: 'pending', label: 'Pendentes', count: consultations.filter((c) => c.status === 'pending').length },
-            { key: 'confirmed', label: 'Confirmados' },
+            { key: 'all', label: 'Todos', count: consultations.length },
+            { key: 'scheduled', label: 'Agendados' },
             { key: 'completed', label: 'Realizados' },
             { key: 'cancelled', label: 'Cancelados' },
           ]}
@@ -722,72 +549,49 @@ export function AdminConsultationsPage() {
           onChange={setTab}
         />
       </div>
-      <Card>
-        <Table
-          cols={[
-            {
-              key: 'patient',
-              label: 'Paciente',
-              render: (r) => (
-                <div className="flex items-center gap-2">
-                  <Avatar name={r.patient} size="sm" />
-                  <span className="font-medium text-gray-900">{r.patient}</span>
-                </div>
-              ),
-            },
-            { key: 'doctor', label: 'Médico', render: (r) => <span className="text-gray-700">{r.doctor}</span> },
-            { key: 'specialty', label: 'Especialidade' },
-            {
-              key: 'date',
-              label: 'Data / Hora',
-              render: (r) => (
-                <span className="text-gray-700">
-                  {r.date} · {r.time}
-                </span>
-              ),
-            },
-            {
-              key: 'status',
-              label: 'Status',
-              render: (r) => <Badge variant={statusBadge[r.status]}>{statusLabel[r.status]}</Badge>,
-            },
-            {
-              key: 'actions',
-              label: '',
-              render: (r) =>
-                r.status === 'pending' ? (
-                  <div className="flex gap-1">
-                    <Btn
-                      size="sm"
-                      variant="accent"
-                      icon={<CheckCircle size={14} />}
-                      onClick={() => setStatus(r.id, 'confirmed', 'Consulta aprovada!', 'success')}
-                    >
-                      Aprovar
-                    </Btn>
-                    <Btn
-                      size="sm"
-                      variant="outline"
-                      icon={<X size={14} />}
-                      onClick={() => setStatus(r.id, 'cancelled', 'Consulta recusada.', 'error')}
-                    >
-                      Recusar
-                    </Btn>
-                  </div>
-                ) : r.status === 'confirmed' || r.status === 'waiting' ? (
-                  <button
-                    title="Cancelar consulta"
-                    onClick={() => setStatus(r.id, 'cancelled', 'Consulta cancelada.', 'info')}
-                    className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-danger transition"
-                  >
-                    <X size={16} />
-                  </button>
-                ) : null,
-            },
-          ]}
-          data={filtered}
+
+      {loading ? (
+        <p className="text-sm text-gray-500">Carregando consultas...</p>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={<Calendar size={32} />}
+          title="Nenhuma consulta encontrada"
+          description="Não existem consultas registradas para o filtro selecionado."
         />
-      </Card>
+      ) : (
+        <Card>
+          <Table
+            cols={[
+              {
+                key: 'patient',
+                label: 'Paciente',
+                render: (r) => (
+                  <div className="flex items-center gap-2">
+                    <Avatar name={r.patient} size="sm" />
+                    <span className="font-medium text-gray-900">{r.patient}</span>
+                  </div>
+                ),
+              },
+              { key: 'doctor', label: 'Médico', render: (r) => <span className="text-gray-700">{r.doctor}</span> },
+              {
+                key: 'date',
+                label: 'Data / Hora',
+                render: (r) => (
+                  <span className="text-gray-700">
+                    {r.date} · {r.time}
+                  </span>
+                ),
+              },
+              {
+                key: 'status',
+                label: 'Status',
+                render: (r) => <Badge variant={statusBadge[r.status] || 'primary'}>{statusLabel[r.status]}</Badge>,
+              },
+            ]}
+            data={filtered}
+          />
+        </Card>
+      )}
     </div>
   )
 }
@@ -795,82 +599,73 @@ export function AdminConsultationsPage() {
 // ── Admin Reports ──────────────────────────────────────────────────────────────
 export function AdminReportsPage() {
   const { show, ToastEl } = useToast()
-  const [period, setPeriod] = useState('month')
+  const [doctors, setDoctors] = useState([])
+  const [specialties, setSpecialties] = useState([])
+
+  useEffect(() => {
+    let active = true
+    Promise.allSettled([listarTodosMedicos(), listarEspecialidades()]).then(([docsRes, specsRes]) => {
+      if (!active) return
+      if (docsRes.status === 'fulfilled') setDoctors(docsRes.value)
+      if (specsRes.status === 'fulfilled') setSpecialties(specsRes.value)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const specialtyChartData = specialties
+    .filter((s) => s.count > 0)
+    .map((s) => ({
+      name: s.name,
+      value: s.count,
+      color: s.color,
+    }))
 
   return (
     <div className="max-w-5xl mx-auto">
       {ToastEl}
       <PageHeader
         title="Relatórios"
-        subtitle="Análise detalhada do desempenho da clínica"
+        subtitle="Indicadores cadastrais da clínica"
         actions={
-          <div className="flex gap-2">
-            <select
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-primary/30"
-            >
-              <option value="week">Esta semana</option>
-              <option value="month">Este mês</option>
-              <option value="quarter">Trimestre</option>
-              <option value="year">Ano</option>
-            </select>
-            <Btn variant="accent" icon={<Download size={16} />} onClick={() => show('Relatório exportado!', 'success')}>
-              Exportar PDF
-            </Btn>
-          </div>
+          <Btn
+            variant="accent"
+            icon={<Download size={16} />}
+            onClick={() => show('Exportação de relatório em desenvolvimento.', 'info')}
+          >
+            Exportar PDF
+          </Btn>
         }
       />
 
-      {/* KPI cards */}
       <div className="grid grid-cols-2 gap-4 mb-6">
-        {[
-          { label: 'Taxa de Ocupação', value: '87%', trend: '+3pp vs mês anterior', up: true, color: 'primary' },
-          { label: 'Taxa de Cancelamento', value: '7,4%', trend: '-1,2pp vs mês anterior', up: true, color: 'success' },
-        ].map((k) => (
-          <Card key={k.label} className="p-5">
-            <p className="text-xs text-gray-500 font-medium mb-1">{k.label}</p>
-            <p className="text-2xl font-bold text-gray-900" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-              {k.value}
-            </p>
-            <p className={`text-xs mt-1 font-medium ${k.up ? 'text-success' : 'text-danger'}`}>↑ {k.trend}</p>
-          </Card>
-        ))}
+        <Card className="p-5">
+          <p className="text-xs text-gray-500 font-medium mb-1">Total de Médicos</p>
+          <p className="text-2xl font-bold text-gray-900" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+            {doctors.length}
+          </p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-xs text-gray-500 font-medium mb-1">Especialidades Ativas</p>
+          <p className="text-2xl font-bold text-gray-900" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+            {specialties.length}
+          </p>
+        </Card>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-6 mb-6">
-        <Card className="p-5">
-          <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-            Evolução de Consultas
-          </h3>
-          <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={consultationsData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }} />
-              <Area type="monotone" dataKey="total" stroke="#1a3a6b" fill="#1a3a6b" fillOpacity={0.1} name="Total" />
-              <Area
-                type="monotone"
-                dataKey="completed"
-                stroke="#0e9f8e"
-                fill="#0e9f8e"
-                fillOpacity={0.15}
-                name="Realizadas"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </Card>
-
-        <Card className="p-5">
-          <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-            Distribuição por Especialidade
-          </h3>
+      <Card className="p-5">
+        <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+          Distribuição de Médicos por Especialidade
+        </h3>
+        {specialtyChartData.length === 0 ? (
+          <p className="text-sm text-gray-400 py-8 text-center">Sem dados suficientes para exibir o gráfico.</p>
+        ) : (
           <div className="flex items-center gap-4">
             <ResponsiveContainer width="50%" height={180}>
               <PieChart>
                 <Pie
-                  data={specialtyData}
+                  data={specialtyChartData}
                   cx="50%"
                   cy="50%"
                   innerRadius={45}
@@ -878,58 +673,26 @@ export function AdminReportsPage() {
                   paddingAngle={3}
                   dataKey="value"
                 >
-                  {specialtyData.map((entry, i) => (
+                  {specialtyChartData.map((entry, i) => (
                     <Cell key={i} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} formatter={(v) => [`${v}%`, '']} />
+                <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
               </PieChart>
             </ResponsiveContainer>
             <div className="flex-1 space-y-2">
-              {specialtyData.map((s) => (
+              {specialtyChartData.map((s) => (
                 <div key={s.name} className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2">
                     <div className="w-3 h-3 rounded-full" style={{ background: s.color }} />
                     {s.name}
                   </span>
-                  <span className="font-semibold text-gray-800">{s.value}%</span>
+                  <span className="font-semibold text-gray-800">{s.value}</span>
                 </div>
               ))}
             </div>
           </div>
-        </Card>
-      </div>
-
-      <Card className="p-5">
-        <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-          Top Médicos por Atendimento
-        </h3>
-        <div className="space-y-3">
-          {adminDoctors
-            .filter((d) => d.status === 'active')
-            .sort((a, b) => b.patients - a.patients)
-            .slice(0, 5)
-            .map((doc, i) => (
-              <div key={doc.id} className="flex items-center gap-4">
-                <span className="text-sm font-bold text-gray-400 w-5 text-center">{i + 1}</span>
-                <Avatar name={doc.name} size="sm" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900">{doc.name}</p>
-                  <p className="text-xs text-gray-400">{doc.specialty}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-bold text-gray-900">{doc.patients}</p>
-                  <p className="text-xs text-gray-400">pacientes</p>
-                </div>
-                <div className="w-24 bg-gray-100 rounded-full h-2">
-                  <div
-                    className="h-2 rounded-full"
-                    style={{ width: `${(doc.patients / 421) * 100}%`, background: '#0e9f8e' }}
-                  />
-                </div>
-              </div>
-            ))}
-        </div>
+        )}
       </Card>
     </div>
   )
@@ -949,7 +712,7 @@ export function AdminProfilePage() {
     }
     updateUser({ name: form.name.trim(), phone: form.phone.trim() })
     setEditing(false)
-    show('Perfil atualizado!', 'success')
+    show('Perfil atualizado localmente!', 'success')
   }
   const cancelEdit = () => {
     setForm({ name: user.name, phone: user.phone || '' })
@@ -973,7 +736,7 @@ export function AdminProfilePage() {
               </Btn>
             </div>
           ) : (
-            <Btn size="sm" variant="outline" icon={<Edit3 size={14} />} onClick={() => setEditing(true)}>
+            <Btn size="sm" variant="outline" onClick={() => setEditing(true)}>
               Editar
             </Btn>
           )
@@ -995,7 +758,7 @@ export function AdminProfilePage() {
             <h2 className="text-xl font-bold text-gray-900" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
               {user.name}
             </h2>
-            <p className="text-gray-500">{user.role || 'Administrador Geral'}</p>
+            <p className="text-gray-500">Administrador Geral</p>
             <Badge variant="warning">Administrador</Badge>
           </div>
         </div>
@@ -1006,7 +769,7 @@ export function AdminProfilePage() {
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             disabled={!editing}
           />
-          <Input label="Cargo" value={user.role || 'Administrador Geral'} disabled />
+          <Input label="Cargo" value="Administrador Geral" disabled />
           <Input label="E-mail" value={user.email} disabled />
           <Input
             label="Telefone"
@@ -1014,19 +777,6 @@ export function AdminProfilePage() {
             onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
             disabled={!editing}
           />
-        </div>
-      </Card>
-      <Card className="p-6">
-        <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-          Permissões de Acesso
-        </h3>
-        <div className="space-y-2">
-          {['Gestão de Médicos', 'Gestão de Pacientes', 'Aprovação de Consultas'].map((p) => (
-            <div key={p} className="flex items-center justify-between p-3 bg-success-light rounded-xl">
-              <span className="text-sm font-medium text-gray-700">{p}</span>
-              <CheckCircle size={16} className="text-success" />
-            </div>
-          ))}
         </div>
       </Card>
     </div>
