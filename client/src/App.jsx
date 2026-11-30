@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AUTH_PAGES } from './constants'
 import { AppContext } from './AppContext'
 import Layout from './components/Layout'
-import { findAccount, registerPatient } from './mockAccounts'
 import { upcomingAppointments } from './mockData'
+import { getToken, setUnauthorizedHandler } from './services/api'
+import { fetchCurrentUser, loginRequest, logoutRequest, registerRequest } from './services/authService'
 
 // ── Auth pages ────────────────────────────────────────────────────────────
 import { LoginPage, RegisterPage } from './pages/AuthPages'
@@ -29,7 +30,7 @@ import {
   DoctorProfilePage,
 } from './pages/DoctorPages'
 
-// ── Patient Doctor List pages ────────────────────────────────────────────────────────────────
+// ── Patient Doctor List pages ─────────────────────────────────────────────
 import { PatientDoctorListPage } from './pages/PatientDoctorListPage'
 
 // ── Admin pages ──────────────────────────────────────────────────────────
@@ -63,8 +64,6 @@ const PAGE_MAP = {
   'doctor-availability': DoctorAvailabilityPage,
   'doctor-notifications': DoctorNotificationsPage,
   'doctor-profile': DoctorProfilePage,
-  // Patient Doctor List
-  'patient-doctors': PatientDoctorListPage,
   // Admin
   'admin-dashboard': AdminDashboard,
   'admin-doctors': AdminDoctorsPage,
@@ -80,37 +79,56 @@ export default function App() {
   const [role, setRoleState] = useState(null)
   const [user, setUser] = useState(null)
   const [appointments, setAppointments] = useState(upcomingAppointments)
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(getToken()))
 
   const navigate = (p) => {
     setPage(p)
     window.scrollTo(0, 0)
   }
 
-  const startSession = (account) => {
-    setUser(account.user)
-    setRoleState(account.role)
+  const startSession = (session) => {
+    setUser(session.user)
+    setRoleState(session.role)
     setAppointments(upcomingAppointments)
-    navigate(`${account.role}-dashboard`)
-  }
-
-  const login = (email, password) => {
-    const account = findAccount(email, password)
-    if (!account) return false
-    startSession(account)
-    return true
-  }
-
-  const register = (data) => {
-    const account = registerPatient(data)
-    if (!account) return false
-    startSession(account)
-    return true
+    navigate(`${session.role}-dashboard`)
   }
 
   const logout = () => {
+    logoutRequest()
     setUser(null)
     setRoleState(null)
     setPage('login')
+  }
+
+  useEffect(() => {
+    setUnauthorizedHandler(logout)
+
+    if (!getToken()) return
+
+    fetchCurrentUser()
+      .then((session) => {
+        setUser(session.user)
+        setRoleState(session.role)
+        setPage((current) => (AUTH_PAGES.includes(current) ? `${session.role}-dashboard` : current))
+      })
+      .catch(() => {
+        logoutRequest()
+      })
+      .finally(() => {
+        setRestoringSession(false)
+      })
+  }, [])
+
+  const login = async (email, password) => {
+    const session = await loginRequest(email, password)
+    startSession(session)
+    return true
+  }
+
+  const register = async (data) => {
+    const session = await registerRequest(data)
+    startSession(session)
+    return true
   }
 
   const addAppointment = (data) => setAppointments((list) => [...list, { ...data, id: Date.now(), status: 'pending' }])
@@ -119,7 +137,14 @@ export default function App() {
 
   const updateUser = (changes) => setUser((u) => (u ? { ...u, ...changes } : u))
 
-  // Só mostra telas internas se houver sessão
+  if (restoringSession) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface text-gray-500 text-sm">
+        Carregando sessão...
+      </div>
+    )
+  }
+
   const isAuth = role !== null && user !== null && !AUTH_PAGES.includes(page)
   const PageComponent = (isAuth || AUTH_PAGES.includes(page) ? PAGE_MAP[page] : LoginPage) || LoginPage
 

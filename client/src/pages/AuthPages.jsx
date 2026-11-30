@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../AppContext'
 import { Btn, Input } from '../components/ui'
-import { MOCK_ACCOUNTS } from '../mockAccounts'
 import { Activity, Eye, EyeOff, Mail, Lock, User, ArrowLeft, ChevronRight } from 'lucide-react'
 
 function AuthShell({ children }) {
@@ -74,17 +73,21 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     if (!email || !password) {
       setError('Preencha todos os campos.')
       return
     }
     setLoading(true)
-    setTimeout(() => {
+    setError('')
+    try {
+      await login(email, password)
+    } catch (err) {
+      setError(err.message || 'E-mail ou senha inválidos.')
+    } finally {
       setLoading(false)
-      if (!login(email, password)) setError('E-mail ou senha inválidos.')
-    }, 400)
+    }
   }
 
   return (
@@ -143,31 +146,6 @@ export function LoginPage() {
           </Btn>
         </form>
 
-        {/* Atalhos para preencher as contas de teste. Só aparecem em `npm run dev`. */}
-        {import.meta.env.DEV && (
-          <div className="mt-6 pt-5 border-t border-gray-200">
-            <p className="text-xs text-gray-400 text-center mb-2 font-medium uppercase tracking-wide">
-              Contas de teste
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {MOCK_ACCOUNTS.slice(0, 3).map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email)
-                    setPassword(acc.password)
-                    setError('')
-                  }}
-                  className="py-2 rounded-lg border border-gray-200 hover:border-primary hover:text-primary text-xs font-semibold text-gray-600 transition"
-                >
-                  {acc.role === 'patient' ? 'Paciente' : acc.role === 'doctor' ? 'Médico' : 'Admin'}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         <div className="mt-4 text-center">
           <span className="text-gray-500 text-sm">Não tem conta? </span>
           <button onClick={() => navigate('register')} className="text-primary font-semibold text-sm hover:underline">
@@ -185,10 +163,13 @@ export function RegisterPage() {
   const [step, setStep] = useState(1)
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState({})
+  const [generalError, setGeneralError] = useState('')
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirm: '' })
+
   const set = (k) => (e) => {
     setForm((f) => ({ ...f, [k]: e.target.value }))
     setErrors((er) => ({ ...er, [k]: '' }))
+    setGeneralError('')
   }
 
   const validateStep1 = () => {
@@ -203,26 +184,51 @@ export function RegisterPage() {
 
   const validateStep2 = () => {
     const e = {}
-    if (form.password.length < 8) e.password = 'A senha deve ter no mínimo 8 caracteres'
+    if (form.password.length < 8 || form.password.length > 72) {
+      e.password = 'A senha deve ter entre 8 e 72 caracteres'
+    }
     if (form.password !== form.confirm) e.confirm = 'As senhas não coincidem'
     setErrors(e)
     return Object.keys(e).length === 0
   }
 
-  const next = () => {
+  const next = async () => {
     if (step === 1) {
       if (validateStep1()) setStep(2)
       return
     }
     if (!validateStep2()) return
+
     setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      if (!register({ name: form.name, email: form.email, phone: form.phone, password: form.password })) {
-        setErrors({ email: 'E-mail já cadastrado' })
-        setStep(1)
+    setGeneralError('')
+    try {
+      await register({
+        name: form.name,
+        email: form.email,
+        phone: form.phone,
+        password: form.password,
+      })
+    } catch (err) {
+      if (err.campos) {
+        const mapped = {}
+        if (err.campos.nome) mapped.name = err.campos.nome
+        if (err.campos.email) mapped.email = err.campos.email
+        if (err.campos.telefone) mapped.phone = err.campos.telefone
+        if (err.campos.senha) mapped.password = err.campos.senha
+        setErrors(mapped)
+        if (mapped.name || mapped.email || mapped.phone) {
+          setStep(1)
+        }
+      } else {
+        setGeneralError(err.message || 'Não foi possível concluir o cadastro.')
+        if (err.status === 409) {
+          setErrors({ email: err.message })
+          setStep(1)
+        }
       }
-    }, 400)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -252,11 +258,17 @@ export function RegisterPage() {
           ))}
         </div>
 
+        {generalError && (
+          <div className="mb-4 px-4 py-3 bg-danger-light text-danger rounded-lg text-sm font-medium">
+            {generalError}
+          </div>
+        )}
+
         {step === 1 ? (
           <div className="space-y-4">
             <Input
               label="Nome completo"
-              placeholder="Xiko Pikadinha"
+              placeholder="Maria da Silva"
               value={form.name}
               onChange={set('name')}
               error={errors.name}
