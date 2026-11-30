@@ -1,5 +1,11 @@
-import React, { useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useApp } from '../AppContext'
+import {
+  agendarConsulta,
+  buscarHorariosDisponiveis,
+  listarEspecialidades,
+  listarMedicosPorEspecialidade,
+} from '../services/clinicService'
 
 import {
   Card,
@@ -39,85 +45,34 @@ import {
   Edit3,
 } from 'lucide-react'
 
-// ── Shared data ───────────────────────────────────────────────────────────────
-const specialties = [
-  { id: 1, name: 'Cardiologia', icon: <Heart size={22} />, color: '#ef4444', count: 4 },
-  { id: 2, name: 'Dermatologia', icon: <Activity size={22} />, color: '#8b5cf6', count: 3 },
-  { id: 3, name: 'Ortopedia', icon: <Bone size={22} />, color: '#f59e0b', count: 5 },
-  { id: 4, name: 'Pediatria', icon: <Baby size={22} />, color: '#10b981', count: 3 },
-  { id: 5, name: 'Neurologia', icon: <Brain size={22} />, color: '#3b82f6', count: 2 },
-  { id: 6, name: 'Oftalmologia', icon: <Eye size={22} />, color: '#06b6d4', count: 2 },
-  { id: 7, name: 'Ginecologia', icon: <Stethoscope size={22} />, color: '#ec4899', count: 4 },
-  { id: 8, name: 'Clínica Geral', icon: <Activity size={22} />, color: '#0e9f8e', count: 6 },
-]
-
-const doctors = [
-  { id: 1, name: 'Dr. Bilola Cilola', specialty: 'Cardiologia', crm: 'CRM-BA 45823' },
-  { id: 2, name: 'Dra. Marina Silva', specialty: 'Dermatologia', crm: 'CRM-SP 38291' },
-  { id: 3, name: 'Dr. Rafael Torres', specialty: 'Ortopedia', crm: 'CRM-SP 52047' },
-  { id: 4, name: 'Dra. Juliana Costa', specialty: 'Pediatria', crm: 'CRM-SP 29384' },
-  { id: 5, name: 'Dr. Marcos Oliveira', specialty: 'Neurologia', crm: 'CRM-SP 61823' },
-  { id: 6, name: 'Dra. Fernanda Lima', specialty: 'Ginecologia', crm: 'CRM-SP 44912' },
-  { id: 7, name: 'Dr. Paulo Nogueira', specialty: 'Oftalmologia', crm: 'CRM-SP 57104' },
-  { id: 8, name: 'Dra. Renata Alves', specialty: 'Clínica Geral', crm: 'CRM-SP 36419' },
-]
-
-const history = [
-  {
-    id: 1,
-    doctor: 'Dr. Carlos Mendes',
-    specialty: 'Cardiologia',
-    date: '12/09/2026',
-    time: '10:00',
-    type: 'Consulta de rotina',
-    status: 'completed',
-    notes: 'Eletrocardiograma solicitado. Pressão arterial estável.',
-  },
-  {
-    id: 2,
-    doctor: 'Dra. Marina Silva',
-    specialty: 'Dermatologia',
-    date: '03/08/2026',
-    time: '14:30',
-    type: 'Retorno',
-    status: 'completed',
-    notes: 'Tratamento de acne em andamento. Medicação mantida.',
-  },
-  {
-    id: 3,
-    doctor: 'Dra. Juliana Costa',
-    specialty: 'Pediatria',
-    date: '15/07/2026',
-    time: '09:00',
-    type: 'Consulta de rotina',
-    status: 'cancelled',
-    notes: '',
-  },
-  {
-    id: 4,
-    doctor: 'Dr. Rafael Torres',
-    specialty: 'Ortopedia',
-    date: '20/06/2026',
-    time: '11:00',
-    type: 'Avaliação',
-    status: 'completed',
-    notes: 'Fisioterapia recomendada por 30 dias.',
-  },
-]
+function renderSpecialtyIcon(iconKey, size = 22) {
+  const icons = {
+    heart: <Heart size={size} />,
+    activity: <Activity size={size} />,
+    bone: <Bone size={size} />,
+    baby: <Baby size={size} />,
+    brain: <Brain size={size} />,
+    eye: <Eye size={size} />,
+    stethoscope: <Stethoscope size={size} />,
+  }
+  return icons[iconKey] || <Stethoscope size={size} />
+}
 
 // ── Patient Dashboard ─────────────────────────────────────────────────────────
 export function PatientDashboard() {
-  const { navigate, user, appointments: allAppointments, cancelAppointment } = useApp()
+  const { navigate, user, appointments: allAppointments, loadingAppointments } = useApp()
   const { show, ToastEl } = useToast()
   const firstName = user.name.split(' ')[0]
-  // ordena da mais próxima para a mais distante (data dd/mm/aaaa + hora)
-  const sortKey = (a) => `${a.date.split('/').reverse().join('-')} ${a.time}`
-  const appointments = [...allAppointments].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
-  const next = appointments[0]
 
-  const cancel = (id) => {
-    cancelAppointment(id)
-    show('Consulta cancelada.', 'info')
+  const upcoming = [...allAppointments]
+    .filter((a) => a.rawStatus === 'AGENDADA')
+    .sort((a, b) => `${a.dateISO} ${a.time}`.localeCompare(`${b.dateISO} ${b.time}`))
+
+  const completedCount = allAppointments.filter((a) => a.rawStatus === 'REALIZADA').length
+  const next = upcoming[0]
+
+  const cancel = () => {
+    show('Endpoint de cancelamento ainda não foi disponibilizado no backend.', 'info')
   }
 
   return (
@@ -159,13 +114,8 @@ export function PatientDashboard() {
               </div>
             </div>
             <div className="flex flex-col gap-2">
-              <span className="bg-success text-white text-xs font-bold px-3 py-1.5 rounded-full">
-                {next.status === 'confirmed' ? 'Confirmada' : 'Pendente'}
-              </span>
-              <button
-                onClick={() => cancel(next.id)}
-                className="text-white/80 hover:text-white text-xs font-medium underline"
-              >
+              <span className="bg-success text-white text-xs font-bold px-3 py-1.5 rounded-full">Agendada</span>
+              <button onClick={cancel} className="text-white/80 hover:text-white text-xs font-medium underline">
                 Cancelar
               </button>
             </div>
@@ -177,15 +127,13 @@ export function PatientDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           label="Consultas Realizadas"
-          value="12"
+          value={completedCount}
           icon={<CheckCircle size={20} />}
-          trend="2 este mês"
-          trendUp
           color="accent"
         />
         <StatCard
           label="Consultas Agendadas"
-          value={appointments.length}
+          value={upcoming.length}
           icon={<Calendar size={20} />}
           color="primary"
         />
@@ -200,14 +148,15 @@ export function PatientDashboard() {
             Consultas Agendadas
           </h3>
           <div className="space-y-3">
-            {appointments.length === 0 && (
+            {loadingAppointments && <p className="text-sm text-gray-500">Carregando consultas...</p>}
+            {!loadingAppointments && upcoming.length === 0 && (
               <EmptyState
                 icon={<Calendar size={32} />}
                 title="Nenhuma consulta agendada"
                 description="Agende uma consulta para vê-la aqui."
               />
             )}
-            {appointments.map((apt) => (
+            {upcoming.map((apt) => (
               <Card key={apt.id} className="p-4">
                 <div className="flex items-center gap-3">
                   <Avatar name={apt.doctor} />
@@ -224,10 +173,8 @@ export function PatientDashboard() {
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-2">
-                    <Badge variant={apt.status === 'confirmed' ? 'success' : 'warning'}>
-                      {apt.status === 'confirmed' ? 'Confirmada' : 'Pendente'}
-                    </Badge>
-                    <button onClick={() => cancel(apt.id)} className="text-xs text-danger hover:underline">
+                    <Badge variant="success">Agendada</Badge>
+                    <button onClick={cancel} className="text-xs text-danger hover:underline">
                       Cancelar
                     </button>
                   </div>
@@ -300,49 +247,117 @@ export function PatientDashboard() {
 
 // ── Patient Schedule (Booking Wizard) ─────────────────────────────────────────
 export function PatientSchedulePage() {
-  const { navigate, addAppointment } = useApp()
-  const [step, setStep] = useState(1)
-  const [selectedSpecialty, setSelectedSpecialty] = useState(null)
-  const [selectedDoctor, setSelectedDoctor] = useState(null)
-  const [selectedDate, setSelectedDate] = useState(null)
-  const [selectedTime, setSelectedTime] = useState(null)
-  const [confirmed, setConfirmed] = useState(false)
+  const { navigate, refreshAppointments, preselectedBooking, setPreselectedBooking } = useApp()
   const { show, ToastEl } = useToast()
 
-  const timeSlots = [
-    { time: '08:00', available: false },
-    { time: '08:30', available: true },
-    { time: '09:00', available: true },
-    { time: '09:30', available: false },
-    { time: '10:00', available: true },
-    { time: '10:30', available: true },
-    { time: '11:00', available: false },
-    { time: '11:30', available: true },
-    { time: '14:00', available: true },
-    { time: '14:30', available: false },
-    { time: '15:00', available: true },
-    { time: '15:30', available: true },
-    { time: '16:00', available: true },
-    { time: '16:30', available: false },
-  ]
+  const showRef = useRef(show)
+  useEffect(() => {
+    showRef.current = show
+  }, [show])
 
-  const steps = ['Especialidade', 'Data', 'Horário', 'Confirmação']
+  const [initialBooking] = useState(() => preselectedBooking)
+  const [step, setStep] = useState(() => (initialBooking?.doctor ? 2 : 1))
+  const [specialties, setSpecialties] = useState([])
+  const [loadingSpecialties, setLoadingSpecialties] = useState(true)
 
-  const selectSpecialty = (specialty) => {
+  const [selectedSpecialty, setSelectedSpecialty] = useState(
+    () =>
+      initialBooking?.specialty ||
+      (initialBooking?.doctor ? { id: 0, name: initialBooking.doctor.specialty } : null),
+  )
+  const [doctors, setDoctors] = useState(() => (initialBooking?.doctor ? [initialBooking.doctor] : []))
+  const [loadingDoctors, setLoadingDoctors] = useState(false)
+  const [selectedDoctor, setSelectedDoctor] = useState(() => initialBooking?.doctor || null)
+
+  const [selectedDate, setSelectedDate] = useState('')
+  const [timeSlots, setTimeSlots] = useState([])
+  const [loadingSlots, setLoadingSlots] = useState(false)
+  const [selectedTime, setSelectedTime] = useState(null)
+
+  const [submitting, setSubmitting] = useState(false)
+  const [confirmed, setConfirmed] = useState(false)
+
+  const todayISO = new Date().toISOString().split('T')[0]
+
+  useEffect(() => {
+    let active = true
+    listarEspecialidades()
+      .then((list) => {
+        if (active) setSpecialties(list)
+      })
+      .catch((err) => {
+        if (active) showRef.current(err.message || 'Erro ao carregar especialidades.', 'error')
+      })
+      .finally(() => {
+        if (active) setLoadingSpecialties(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => setPreselectedBooking(null)
+  }, [setPreselectedBooking])
+
+  const steps = ['Especialidade', 'Médico e Data', 'Horário', 'Confirmação']
+
+  const handleSelectSpecialty = async (specialty) => {
     setSelectedSpecialty(specialty)
-    setSelectedDoctor(doctors.find((doctor) => doctor.specialty === specialty.name) || null)
+    setSelectedDoctor(null)
+    setSelectedDate('')
+    setSelectedTime(null)
     setStep(2)
+    setLoadingDoctors(true)
+
+    try {
+      const list = await listarMedicosPorEspecialidade(specialty.id)
+      setDoctors(list)
+      if (list.length === 1) {
+        setSelectedDoctor(list[0])
+      }
+    } catch (err) {
+      setDoctors([])
+      show(err.message || 'Erro ao carregar médicos da especialidade.', 'error')
+    } finally {
+      setLoadingDoctors(false)
+    }
   }
 
-  const confirm = () => {
-    addAppointment({
-      doctor: selectedDoctor?.name ?? '',
-      specialty: selectedSpecialty?.name ?? '',
-      date: (selectedDate ?? '').split('-').reverse().join('/'),
-      time: selectedTime ?? '',
-    })
-    setConfirmed(true)
-    show('Consulta agendada com sucesso!', 'success')
+  const handleGoToSlots = async () => {
+    if (!selectedDoctor || !selectedDate) return
+    setSelectedTime(null)
+    setStep(3)
+    setLoadingSlots(true)
+
+    try {
+      const slots = await buscarHorariosDisponiveis(selectedDoctor.id, selectedDate)
+      setTimeSlots(slots)
+    } catch (err) {
+      setTimeSlots([])
+      show(err.message || 'Erro ao buscar horários disponíveis.', 'error')
+    } finally {
+      setLoadingSlots(false)
+    }
+  }
+
+  const confirm = async () => {
+    if (!selectedDoctor || !selectedDate || !selectedTime) return
+    setSubmitting(true)
+    try {
+      await agendarConsulta({
+        profissionalId: selectedDoctor.id,
+        data: selectedDate,
+        horario: selectedTime,
+      })
+      await refreshAppointments()
+      setConfirmed(true)
+      show('Consulta agendada com sucesso!', 'success')
+    } catch (err) {
+      show(err.message || 'Não foi possível agendar a consulta.', 'error')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   if (confirmed) {
@@ -369,7 +384,7 @@ export function PatientSchedulePage() {
             </div>
             <div className="flex justify-between">
               <span className="text-gray-500">Data</span>
-              <span className="font-semibold text-gray-900">{selectedDate}</span>
+              <span className="font-semibold text-gray-900">{selectedDate.split('-').reverse().join('/')}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-gray-500">Horário</span>
@@ -387,7 +402,7 @@ export function PatientSchedulePage() {
               setConfirmed(false)
               setSelectedSpecialty(null)
               setSelectedDoctor(null)
-              setSelectedDate(null)
+              setSelectedDate('')
               setSelectedTime(null)
             }}
             variant="accent"
@@ -403,19 +418,27 @@ export function PatientSchedulePage() {
   return (
     <div className="max-w-3xl mx-auto">
       {ToastEl}
-      <PageHeader title="Agendar Consulta" subtitle="Escolha a especialidade, data e horário" />
+      <PageHeader title="Agendar Consulta" subtitle="Escolha a especialidade, o profissional, a data e o horário" />
 
       <div className="flex items-center gap-2 mb-8 overflow-x-auto pb-2">
         {steps.map((label, index) => (
-          <React.Fragment key={label}>
+          <Fragment key={label}>
             <div className="flex items-center gap-2 flex-shrink-0">
               <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all ${index + 1 < step ? 'bg-success text-white' : index + 1 === step ? 'bg-primary text-white' : 'bg-gray-200 text-gray-400'}`}
+                className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all ${
+                  index + 1 < step
+                    ? 'bg-success text-white'
+                    : index + 1 === step
+                      ? 'bg-primary text-white'
+                      : 'bg-gray-200 text-gray-400'
+                }`}
               >
                 {index + 1 < step ? <Check size={14} /> : index + 1}
               </div>
               <span
-                className={`text-sm font-medium hidden sm:block ${index + 1 === step ? 'text-primary' : index + 1 < step ? 'text-success' : 'text-gray-400'}`}
+                className={`text-sm font-medium hidden sm:block ${
+                  index + 1 === step ? 'text-primary' : index + 1 < step ? 'text-success' : 'text-gray-400'
+                }`}
               >
                 {label}
               </span>
@@ -423,7 +446,7 @@ export function PatientSchedulePage() {
             {index < steps.length - 1 && (
               <div className={`flex-1 h-0.5 min-w-4 ${index + 1 < step ? 'bg-success' : 'bg-gray-200'}`} />
             )}
-          </React.Fragment>
+          </Fragment>
         ))}
       </div>
 
@@ -432,23 +455,33 @@ export function PatientSchedulePage() {
           <h3 className="font-semibold text-gray-900 mb-4" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
             Qual especialidade você precisa?
           </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {specialties.map((specialty) => (
-              <button
-                key={specialty.id}
-                onClick={() => selectSpecialty(specialty)}
-                className="flex flex-col items-center gap-2 p-4 bg-white rounded-2xl border-2 border-gray-200 hover:border-accent hover:shadow-md transition-all group"
-              >
-                <div
-                  className="w-12 h-12 rounded-xl flex items-center justify-center transition-all"
-                  style={{ background: `${specialty.color}15`, color: specialty.color }}
+          {loadingSpecialties ? (
+            <p className="text-sm text-gray-500">Carregando especialidades...</p>
+          ) : specialties.length === 0 ? (
+            <EmptyState
+              icon={<Stethoscope size={32} />}
+              title="Nenhuma especialidade disponível"
+              description="Cadastre especialidades no backend para iniciar os agendamentos."
+            />
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {specialties.map((specialty) => (
+                <button
+                  key={specialty.id}
+                  onClick={() => handleSelectSpecialty(specialty)}
+                  className="flex flex-col items-center gap-2 p-4 bg-white rounded-2xl border-2 border-gray-200 hover:border-accent hover:shadow-md transition-all group"
                 >
-                  {specialty.icon}
-                </div>
-                <span className="text-sm font-semibold text-gray-800 text-center">{specialty.name}</span>
-              </button>
-            ))}
-          </div>
+                  <div
+                    className="w-12 h-12 rounded-xl flex items-center justify-center transition-all"
+                    style={{ background: `${specialty.color}15`, color: specialty.color }}
+                  >
+                    {renderSpecialtyIcon(specialty.iconKey)}
+                  </div>
+                  <span className="text-sm font-semibold text-gray-800 text-center">{specialty.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -459,22 +492,67 @@ export function PatientSchedulePage() {
               <ArrowLeft size={18} />
             </button>
             <h3 className="font-semibold text-gray-900" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-              Selecione a data
+              Selecione o médico e a data
             </h3>
           </div>
-          <Card className="p-5 mb-4">
-            <div className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100">
-              <Avatar name={selectedDoctor?.name} />
-              <div>
-                <p className="font-semibold text-gray-900">{selectedDoctor?.name}</p>
-                <p className="text-sm text-gray-500">{selectedSpecialty?.name}</p>
+
+          {loadingDoctors ? (
+            <p className="text-sm text-gray-500">Buscando médicos de {selectedSpecialty?.name}...</p>
+          ) : doctors.length === 0 ? (
+            <EmptyState
+              icon={<Stethoscope size={32} />}
+              title="Nenhum médico nesta especialidade"
+              description="Escolha outra especialidade para continuar."
+            />
+          ) : (
+            <>
+              <div className="space-y-2 mb-4">
+                {doctors.map((doctor) => {
+                  const isSelected = selectedDoctor?.id === doctor.id
+                  return (
+                    <button
+                      key={doctor.id}
+                      type="button"
+                      onClick={() => setSelectedDoctor(doctor)}
+                      className={`w-full flex items-center gap-3 p-4 rounded-2xl border-2 text-left transition-all ${
+                        isSelected
+                          ? 'border-accent bg-accent/5 shadow-sm'
+                          : 'border-gray-200 bg-white hover:border-gray-300'
+                      }`}
+                    >
+                      <Avatar name={doctor.name} />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-gray-900">{doctor.name}</p>
+                        <p className="text-xs text-gray-500">
+                          {selectedSpecialty?.name} · {doctor.crm}
+                        </p>
+                      </div>
+                      {isSelected && <CheckCircle size={18} className="text-accent flex-shrink-0" />}
+                    </button>
+                  )
+                })}
               </div>
-            </div>
-            <Input type="date" value={selectedDate || ''} onChange={(event) => setSelectedDate(event.target.value)} />
-          </Card>
-          <Btn onClick={() => setStep(3)} disabled={!selectedDate} variant="primary" className="w-full justify-center">
-            Continuar
-          </Btn>
+
+              <Card className="p-5 mb-4">
+                <Input
+                  label="Data da consulta"
+                  type="date"
+                  min={todayISO}
+                  value={selectedDate}
+                  onChange={(event) => setSelectedDate(event.target.value)}
+                />
+              </Card>
+
+              <Btn
+                onClick={handleGoToSlots}
+                disabled={!selectedDoctor || !selectedDate}
+                variant="primary"
+                className="w-full justify-center"
+              >
+                Ver Horários Disponíveis
+              </Btn>
+            </>
+          )}
         </div>
       )}
 
@@ -485,36 +563,60 @@ export function PatientSchedulePage() {
               <ArrowLeft size={18} />
             </button>
             <h3 className="font-semibold text-gray-900" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-              Escolha o horário — {selectedDate}
+              Escolha o horário — {selectedDate.split('-').reverse().join('/')}
             </h3>
           </div>
-          <div className="flex gap-4 text-xs text-gray-500 mb-4">
-            <span className="flex items-center gap-1.5">
-              <div className="w-3 h-3 rounded-sm bg-white border border-gray-300" /> Disponível
-            </span>
-            <span className="flex items-center gap-1.5">
-              <div className="w-3 h-3 rounded-sm bg-gray-200" /> Ocupado
-            </span>
-            <span className="flex items-center gap-1.5">
-              <div className="w-3 h-3 rounded-sm bg-accent" /> Selecionado
-            </span>
-          </div>
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mb-6">
-            {timeSlots.map((slot) => (
-              <button
-                key={slot.time}
-                disabled={!slot.available}
-                onClick={() => setSelectedTime(slot.time)}
-                className={`py-2.5 px-1 rounded-xl text-sm font-semibold transition-all ${!slot.available ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : selectedTime === slot.time ? 'text-white shadow-md scale-105' : 'bg-white border border-gray-200 text-gray-700 hover:border-accent hover:text-accent'}`}
-                style={selectedTime === slot.time ? { background: '#0e9f8e' } : {}}
+
+          {loadingSlots ? (
+            <p className="text-sm text-gray-500 py-8 text-center">Consultando agenda do médico...</p>
+          ) : timeSlots.length === 0 ? (
+            <EmptyState
+              icon={<Clock size={32} />}
+              title="Sem horários disponíveis nesta data"
+              description="Este profissional não possui agenda aberta para o dia escolhido. Volte e selecione outra data."
+            />
+          ) : (
+            <>
+              <div className="flex gap-4 text-xs text-gray-500 mb-4">
+                <span className="flex items-center gap-1.5">
+                  <div className="w-3 h-3 rounded-sm bg-white border border-gray-300" /> Disponível
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <div className="w-3 h-3 rounded-sm bg-gray-200" /> Ocupado
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <div className="w-3 h-3 rounded-sm bg-accent" /> Selecionado
+                </span>
+              </div>
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mb-6">
+                {timeSlots.map((slot) => (
+                  <button
+                    key={slot.time}
+                    disabled={!slot.available}
+                    onClick={() => setSelectedTime(slot.time)}
+                    className={`py-2.5 px-1 rounded-xl text-sm font-semibold transition-all ${
+                      !slot.available
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : selectedTime === slot.time
+                          ? 'text-white shadow-md scale-105'
+                          : 'bg-white border border-gray-200 text-gray-700 hover:border-accent hover:text-accent'
+                    }`}
+                    style={selectedTime === slot.time ? { background: '#0e9f8e' } : {}}
+                  >
+                    {slot.time}
+                  </button>
+                ))}
+              </div>
+              <Btn
+                onClick={() => setStep(4)}
+                disabled={!selectedTime}
+                variant="primary"
+                className="w-full justify-center"
               >
-                {slot.time}
-              </button>
-            ))}
-          </div>
-          <Btn onClick={() => setStep(4)} disabled={!selectedTime} variant="primary" className="w-full justify-center">
-            Continuar
-          </Btn>
+                Continuar
+              </Btn>
+            </>
+          )}
         </div>
       )}
 
@@ -541,7 +643,7 @@ export function PatientSchedulePage() {
             </div>
             <div className="space-y-3">
               {[
-                { label: 'Data', value: selectedDate, icon: <Calendar size={16} /> },
+                { label: 'Data', value: selectedDate.split('-').reverse().join('/'), icon: <Calendar size={16} /> },
                 { label: 'Horário', value: selectedTime, icon: <Clock size={16} /> },
               ].map((item) => (
                 <div key={item.label} className="flex items-center gap-3">
@@ -560,7 +662,13 @@ export function PatientSchedulePage() {
             <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
             Cancelamentos devem ser feitos com no mínimo 24h de antecedência para não gerar taxa.
           </div>
-          <Btn onClick={confirm} variant="accent" className="w-full justify-center" icon={<CheckCircle size={16} />}>
+          <Btn
+            onClick={confirm}
+            loading={submitting}
+            variant="accent"
+            className="w-full justify-center"
+            icon={<CheckCircle size={16} />}
+          >
             Confirmar Agendamento
           </Btn>
         </div>
@@ -571,56 +679,68 @@ export function PatientSchedulePage() {
 
 // ── Patient History ───────────────────────────────────────────────────────────
 export function PatientHistoryPage() {
+  const { appointments, loadingAppointments } = useApp()
   const [activeTab, setActiveTab] = useState('all')
   const [selectedItem, setSelectedItem] = useState(null)
 
-  const filtered = history.filter((h) => activeTab === 'all' || h.status === activeTab)
+  const sorted = [...appointments].sort((a, b) => `${b.dateISO} ${b.time}`.localeCompare(`${a.dateISO} ${a.time}`))
+  const filtered = sorted.filter((h) => activeTab === 'all' || h.status === activeTab)
+
+  const statusBadge = {
+    completed: { variant: 'success', label: 'Realizado' },
+    scheduled: { variant: 'primary', label: 'Agendada' },
+    cancelled: { variant: 'danger', label: 'Cancelado' },
+  }
 
   return (
     <div className="max-w-3xl mx-auto">
       <PageHeader title="Histórico de Consultas" subtitle="Registro completo dos seus atendimentos" />
       <Tabs
         tabs={[
-          { key: 'all', label: 'Todos', count: history.length },
-          { key: 'completed', label: 'Realizados', count: history.filter((h) => h.status === 'completed').length },
-          { key: 'cancelled', label: 'Cancelados', count: history.filter((h) => h.status === 'cancelled').length },
+          { key: 'all', label: 'Todos', count: sorted.length },
+          { key: 'scheduled', label: 'Agendadas', count: sorted.filter((h) => h.status === 'scheduled').length },
+          { key: 'completed', label: 'Realizados', count: sorted.filter((h) => h.status === 'completed').length },
+          { key: 'cancelled', label: 'Cancelados', count: sorted.filter((h) => h.status === 'cancelled').length },
         ]}
         active={activeTab}
         onChange={setActiveTab}
       />
       <div className="mt-5 space-y-3">
-        {filtered.map((item) => (
-          <Card key={item.id} hover onClick={() => setSelectedItem(item)} className="p-5">
-            <div className="flex items-start gap-4">
-              <Avatar name={item.doctor} />
-              <div className="flex-1">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-gray-900">{item.doctor}</p>
-                    <p className="text-sm text-gray-500">
-                      {item.specialty} · {item.type}
-                    </p>
+        {loadingAppointments && <p className="text-sm text-gray-500">Carregando histórico...</p>}
+        {!loadingAppointments &&
+          filtered.map((item) => {
+            const cfg = statusBadge[item.status] || statusBadge.scheduled
+            return (
+              <Card key={item.id} hover onClick={() => setSelectedItem(item)} className="p-5">
+                <div className="flex items-start gap-4">
+                  <Avatar name={item.doctor} />
+                  <div className="flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-gray-900">{item.doctor}</p>
+                        <p className="text-sm text-gray-500">{item.specialty}</p>
+                      </div>
+                      <Badge variant={cfg.variant}>{cfg.label}</Badge>
+                    </div>
+                    <div className="flex items-center gap-3 mt-2">
+                      <span className="flex items-center gap-1 text-xs text-gray-400">
+                        <Calendar size={12} /> {item.date}
+                      </span>
+                      <span className="flex items-center gap-1 text-xs text-gray-400">
+                        <Clock size={12} /> {item.time}
+                      </span>
+                    </div>
+                    {(item.diagnosis || item.notes) && (
+                      <p className="text-xs text-gray-500 mt-2 bg-gray-50 p-2 rounded-lg line-clamp-2">
+                        {item.diagnosis || item.notes}
+                      </p>
+                    )}
                   </div>
-                  <Badge variant={item.status === 'completed' ? 'success' : 'danger'}>
-                    {item.status === 'completed' ? 'Realizado' : 'Cancelado'}
-                  </Badge>
                 </div>
-                <div className="flex items-center gap-3 mt-2">
-                  <span className="flex items-center gap-1 text-xs text-gray-400">
-                    <Calendar size={12} /> {item.date}
-                  </span>
-                  <span className="flex items-center gap-1 text-xs text-gray-400">
-                    <Clock size={12} /> {item.time}
-                  </span>
-                </div>
-                {item.notes && (
-                  <p className="text-xs text-gray-500 mt-2 bg-gray-50 p-2 rounded-lg line-clamp-2">{item.notes}</p>
-                )}
-              </div>
-            </div>
-          </Card>
-        ))}
-        {filtered.length === 0 && (
+              </Card>
+            )
+          })}
+        {!loadingAppointments && filtered.length === 0 && (
           <EmptyState
             icon={<Clock size={32} />}
             title="Nenhum registro encontrado"
@@ -634,16 +754,15 @@ export function PatientHistoryPage() {
           <div className="space-y-4">
             <div className="flex items-center gap-3 pb-4 border-b border-gray-100">
               <Avatar name={selectedItem.doctor} size="lg" />
-              <div>
+              <div className="flex-1">
                 <p className="font-bold text-gray-900">{selectedItem.doctor}</p>
                 <p className="text-gray-500 text-sm">{selectedItem.specialty}</p>
               </div>
-              <Badge variant={selectedItem.status === 'completed' ? 'success' : 'danger'}>
-                {selectedItem.status === 'completed' ? 'Realizado' : 'Cancelado'}
+              <Badge variant={(statusBadge[selectedItem.status] || statusBadge.scheduled).variant}>
+                {(statusBadge[selectedItem.status] || statusBadge.scheduled).label}
               </Badge>
             </div>
             {[
-              ['Tipo', selectedItem.type],
               ['Data', selectedItem.date],
               ['Horário', selectedItem.time],
             ].map(([l, v]) => (
@@ -652,10 +771,16 @@ export function PatientHistoryPage() {
                 <span className="font-medium text-gray-900">{v}</span>
               </div>
             ))}
-            {selectedItem.notes && (
+            {selectedItem.diagnosis && (
               <div>
-                <p className="text-sm font-semibold text-gray-700 mb-1">Observações do médico</p>
-                <p className="text-sm text-gray-600 bg-gray-50 p-3 rounded-xl">{selectedItem.notes}</p>
+                <p className="text-sm font-semibold text-gray-700 mb-1">Diagnóstico</p>
+                <p className="text-sm text-gray-600 bg-gray-50 p-3 rounded-xl">{selectedItem.diagnosis}</p>
+              </div>
+            )}
+            {selectedItem.prescription && (
+              <div>
+                <p className="text-sm font-semibold text-gray-700 mb-1">Prescrição / Conduta</p>
+                <p className="text-sm text-gray-600 bg-gray-50 p-3 rounded-xl">{selectedItem.prescription}</p>
               </div>
             )}
           </div>

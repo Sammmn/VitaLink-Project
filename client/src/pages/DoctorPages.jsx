@@ -1,126 +1,86 @@
-import React, { useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../AppContext'
-import { Card, Btn, Badge, Avatar, Input, Modal, StatCard, PageHeader } from '../components/ui'
+import { obterAgendaProfissional, registrarAtendimento } from '../services/clinicService'
+import { Card, Btn, Badge, Avatar, Input, Modal, StatCard, EmptyState, PageHeader } from '../components/ui'
 import { useToast } from '../components/useToast'
 import { Calendar, Clock, ChevronRight, CheckCircle, X, Bell, AlertCircle, Edit3, Save } from 'lucide-react'
-
-const todayAppointments = [
-  {
-    id: 1,
-    time: '08:30',
-    patient: 'Roberto Andrade',
-    age: 45,
-    type: 'Retorno',
-    status: 'completed',
-    reason: 'Acompanhamento pós-cirúrgico',
-  },
-  {
-    id: 2,
-    time: '09:00',
-    patient: 'Luciana Ferreira',
-    age: 38,
-    type: 'Consulta',
-    status: 'completed',
-    reason: 'Dor no peito recorrente',
-  },
-  {
-    id: 3,
-    time: '09:30',
-    patient: 'Marcelo Santos',
-    age: 62,
-    type: 'Consulta',
-    status: 'scheduled',
-    reason: 'Pressão alta — revisão de medicação',
-  },
-  {
-    id: 4,
-    time: '10:00',
-    patient: 'Carla Mendonça',
-    age: 29,
-    type: 'Primeira consulta',
-    status: 'scheduled',
-    reason: 'Palpitações frequentes',
-  },
-  {
-    id: 5,
-    time: '10:30',
-    patient: 'Eduardo Lima',
-    age: 54,
-    type: 'Retorno',
-    status: 'scheduled',
-    reason: 'Resultado de exames',
-  },
-  {
-    id: 6,
-    time: '11:00',
-    patient: 'Patrícia Souza',
-    age: 41,
-    type: 'Consulta',
-    status: 'scheduled',
-    reason: 'Dor no peito ao esforço',
-  },
-  {
-    id: 7,
-    time: '14:00',
-    patient: 'Vitor Almeida',
-    age: 33,
-    type: 'Consulta',
-    status: 'scheduled',
-    reason: 'Check-up cardíaco',
-  },
-  {
-    id: 8,
-    time: '14:30',
-    patient: 'Beatriz Castro',
-    age: 67,
-    type: 'Retorno',
-    status: 'scheduled',
-    reason: 'Monitoramento de arritmia',
-  },
-  { id: 9, time: '15:00', patient: '', age: 0, type: '', status: 'available', reason: '' },
-  {
-    id: 10,
-    time: '15:30',
-    patient: 'Nelson Figueira',
-    age: 48,
-    type: 'Consulta',
-    status: 'scheduled',
-    reason: 'Síndrome metabólica',
-  },
-  { id: 11, time: '16:00', patient: '', age: 0, type: '', status: 'cancelled', reason: 'Horário cancelado' },
-  {
-    id: 12,
-    time: '16:30',
-    patient: 'Silvia Rocha',
-    age: 55,
-    type: 'Retorno',
-    status: 'scheduled',
-    reason: 'Resultado de Holter',
-  },
-]
 
 const statusConfig = {
   completed: { label: 'Realizado', badge: 'success', dot: 'bg-success' },
   scheduled: { label: 'Agendado', badge: 'primary', dot: 'bg-primary' },
-  available: { label: 'Disponível', badge: 'neutral', dot: 'bg-gray-300' },
   cancelled: { label: 'Cancelado', badge: 'danger', dot: 'bg-danger' },
+}
+
+function getWeekDays() {
+  const now = new Date()
+  const dayOfWeek = now.getDay() // 0 = Dom, 1 = Seg ...
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+  const monday = new Date(now)
+  monday.setDate(now.getDate() + diffToMonday)
+
+  const names = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex']
+  const todayISO = now.toISOString().split('T')[0]
+
+  return names.map((name, idx) => {
+    const d = new Date(monday)
+    d.setDate(monday.getDate() + idx)
+    const iso = d.toISOString().split('T')[0]
+    const dayNum = String(d.getDate()).padStart(2, '0')
+    return {
+      iso,
+      label: iso === todayISO ? `${name} ${dayNum} (Hoje)` : `${name} ${dayNum}`,
+      isToday: iso === todayISO,
+    }
+  })
 }
 
 // ── Doctor Dashboard ──────────────────────────────────────────────────────────
 export function DoctorDashboard() {
-  const { navigate, user } = useApp()
-  const today = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+  const { navigate, user, setActiveConsultation } = useApp()
+  const todayISO = useMemo(() => new Date().toISOString().split('T')[0], [])
+  const todayLabel = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  const [todayAppointments, setTodayAppointments] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!user?.id) return
+    let active = true
+    obterAgendaProfissional(user.id, todayISO)
+      .then((list) => {
+        if (active) setTodayAppointments(list.sort((a, b) => a.time.localeCompare(b.time)))
+      })
+      .catch(() => {
+        if (active) setTodayAppointments([])
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [user?.id, todayISO])
+
   const scheduled = todayAppointments.filter((a) => a.status === 'scheduled').length
   const completed = todayAppointments.filter((a) => a.status === 'completed').length
-  const inProgress = todayAppointments.find((a) => a.id === 3)
+  const nextConsultation = todayAppointments.find((a) => a.status === 'scheduled')
+
+  const openConsultation = (apt) => {
+    setActiveConsultation(apt)
+    navigate('doctor-consultations')
+  }
 
   return (
     <div className="max-w-4xl mx-auto">
       <PageHeader
         title={`Bom dia, ${user.name.split(' ').slice(0, 2).join(' ')}`}
-        subtitle={today.charAt(0).toUpperCase() + today.slice(1)}
+        subtitle={todayLabel.charAt(0).toUpperCase() + todayLabel.slice(1)}
         actions={
-          <Btn onClick={() => navigate('doctor-consultations')} variant="accent" icon={<Edit3 size={16} />}>
+          <Btn
+            onClick={() => openConsultation(nextConsultation || null)}
+            variant="accent"
+            icon={<Edit3 size={16} />}
+          >
             Registrar Atendimento
           </Btn>
         }
@@ -130,25 +90,16 @@ export function DoctorDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
         <StatCard
           label="Consultas Hoje"
-          value={
-            todayAppointments.filter((a) => a.status !== 'available' && a.status !== 'cancelled' && a.patient).length
-          }
+          value={todayAppointments.filter((a) => a.status !== 'cancelled').length}
           icon={<Calendar size={20} />}
           color="primary"
         />
-        <StatCard
-          label="Realizadas"
-          value={completed}
-          icon={<CheckCircle size={20} />}
-          color="success"
-          trend="58% do dia"
-          trendUp
-        />
+        <StatCard label="Realizadas" value={completed} icon={<CheckCircle size={20} />} color="success" />
         <StatCard label="Agendadas" value={scheduled} icon={<Clock size={20} />} color="warning" />
       </div>
 
-      {/* In-progress banner */}
-      {inProgress && (
+      {/* Next patient banner */}
+      {nextConsultation && (
         <div
           className="rounded-2xl p-5 mb-6 flex items-center justify-between gap-4"
           style={{ background: 'linear-gradient(135deg, #0e9f8e 0%, #1a3a6b 100%)' }}
@@ -156,15 +107,15 @@ export function DoctorDashboard() {
           <div className="flex items-center gap-4">
             <div className="w-3 h-3 bg-white rounded-full animate-pulse" />
             <div>
-              <p className="text-white/70 text-sm">Em atendimento agora</p>
+              <p className="text-white/70 text-sm">Próximo atendimento</p>
               <p className="text-white font-bold text-lg" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-                {inProgress.patient} · {inProgress.time}
+                {nextConsultation.patient} · {nextConsultation.time}
               </p>
-              <p className="text-white/70 text-sm">{inProgress.reason}</p>
+              <p className="text-white/70 text-sm">{nextConsultation.date}</p>
             </div>
           </div>
           <Btn
-            onClick={() => navigate('doctor-consultations')}
+            onClick={() => openConsultation(nextConsultation)}
             variant="outline"
             size="sm"
             className="border-white/30 text-white hover:bg-white/10 flex-shrink-0"
@@ -191,26 +142,30 @@ export function DoctorDashboard() {
             </Btn>
           </div>
           <div className="space-y-2">
-            {todayAppointments.slice(0, 7).map((apt) => {
-              const cfg = statusConfig[apt.status]
+            {loading && <p className="text-sm text-gray-500">Carregando agenda...</p>}
+            {!loading && todayAppointments.length === 0 && (
+              <EmptyState
+                icon={<Calendar size={32} />}
+                title="Sem consultas hoje"
+                description="Nenhuma consulta agendada para a data de hoje."
+              />
+            )}
+            {todayAppointments.map((apt) => {
+              const cfg = statusConfig[apt.status] || statusConfig.scheduled
               return (
-                <Card key={apt.id} className="p-4">
+                <Card
+                  key={apt.id}
+                  className="p-4 cursor-pointer hover:shadow-md transition-all"
+                  onClick={() => openConsultation(apt)}
+                >
                   <div className="flex items-center gap-3">
                     <div className="text-right w-12 flex-shrink-0">
                       <p className="text-sm font-bold text-gray-900">{apt.time}</p>
                     </div>
                     <div className={`w-2 h-2 rounded-full flex-shrink-0 ${cfg.dot}`} />
                     <div className="flex-1 min-w-0">
-                      {apt.patient ? (
-                        <>
-                          <p className="font-semibold text-gray-900 text-sm">{apt.patient}</p>
-                          <p className="text-xs text-gray-500">
-                            {apt.type} · {apt.age} anos · {apt.reason}
-                          </p>
-                        </>
-                      ) : (
-                        <p className="text-sm text-gray-400 italic">{apt.reason || 'Horário livre'}</p>
-                      )}
+                      <p className="font-semibold text-gray-900 text-sm">{apt.patient}</p>
+                      <p className="text-xs text-gray-500">{apt.date}</p>
                     </div>
                     <Badge variant={cfg.badge}>{cfg.label}</Badge>
                   </div>
@@ -235,13 +190,14 @@ export function DoctorDashboard() {
                     <Avatar name={apt.patient} size="sm" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-900 truncate">{apt.patient}</p>
-                      <p className="text-xs text-gray-400">
-                        {apt.time} · {apt.type}
-                      </p>
+                      <p className="text-xs text-gray-400">{apt.time}</p>
                     </div>
                     <Badge variant="warning">Ag.</Badge>
                   </div>
                 ))}
+              {todayAppointments.filter((a) => a.status === 'scheduled').length === 0 && (
+                <p className="text-xs text-gray-400">Nenhum paciente aguardando.</p>
+              )}
             </div>
           </Card>
           <Card className="p-5">
@@ -273,12 +229,53 @@ export function DoctorDashboard() {
 
 // ── Doctor Schedule ───────────────────────────────────────────────────────────
 export function DoctorSchedulePage() {
-  const { navigate } = useApp()
+  const { navigate, user, setActiveConsultation } = useApp()
   const { show, ToastEl } = useToast()
-  const [appointments, setAppointments] = useState(todayAppointments)
+
+  const showRef = useRef(show)
+  useEffect(() => {
+    showRef.current = show
+  }, [show])
+
+  const weekDays = useMemo(() => getWeekDays(), [])
+  const initialDayIdx = Math.max(
+    0,
+    weekDays.findIndex((d) => d.isToday),
+  )
+
+  const [activeDay, setActiveDay] = useState(initialDayIdx)
+  const [appointments, setAppointments] = useState([])
+  const [loading, setLoading] = useState(true)
   const [selectedApt, setSelectedApt] = useState(null)
-  const weekDays = ['Seg 07', 'Ter 08', 'Qua 09 (Hoje)', 'Qui 10', 'Sex 11']
-  const [activeDay, setActiveDay] = useState(2)
+
+  const currentDay = weekDays[activeDay] || weekDays[0]
+
+  const handleSelectDay = (index) => {
+    if (index === activeDay) return
+    setActiveDay(index)
+    setLoading(true)
+  }
+
+  useEffect(() => {
+    if (!user?.id || !currentDay?.iso) return
+    let active = true
+    obterAgendaProfissional(user.id, currentDay.iso)
+      .then((list) => {
+        if (active) setAppointments(list.sort((a, b) => a.time.localeCompare(b.time)))
+      })
+      .catch((err) => {
+        if (active) {
+          setAppointments([])
+          showRef.current(err.message || 'Erro ao carregar agenda.', 'error')
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [user?.id, currentDay?.iso])
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -289,12 +286,16 @@ export function DoctorSchedulePage() {
       <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
         {weekDays.map((day, i) => (
           <button
-            key={i}
-            onClick={() => setActiveDay(i)}
-            className={`flex-shrink-0 px-5 py-3 rounded-xl text-sm font-semibold transition-all ${activeDay === i ? 'text-white shadow-md' : 'bg-white border border-gray-200 text-gray-600 hover:border-primary hover:text-primary'}`}
+            key={day.iso}
+            onClick={() => handleSelectDay(i)}
+            className={`flex-shrink-0 px-5 py-3 rounded-xl text-sm font-semibold transition-all ${
+              activeDay === i
+                ? 'text-white shadow-md'
+                : 'bg-white border border-gray-200 text-gray-600 hover:border-primary hover:text-primary'
+            }`}
             style={activeDay === i ? { background: '#1a3a6b' } : {}}
           >
-            {day}
+            {day.label}
           </button>
         ))}
       </div>
@@ -310,44 +311,41 @@ export function DoctorSchedulePage() {
       </div>
 
       <div className="grid gap-2">
-        {appointments.map((apt) => {
-          const cfg = statusConfig[apt.status]
-          return (
-            <Card
-              key={apt.id}
-              className={`p-4 transition-all ${apt.patient ? 'cursor-pointer hover:shadow-md' : ''} ${apt.status === 'available' ? 'border-dashed border-gray-200' : ''}`}
-              onClick={() => apt.patient && setSelectedApt(apt)}
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-16 text-right flex-shrink-0">
-                  <p className="text-sm font-bold text-gray-900">{apt.time}</p>
-                </div>
-                <div className={`w-3 h-3 rounded-full flex-shrink-0 ${cfg.dot}`} />
-                <div className="flex-1 min-w-0">
-                  {apt.patient ? (
+        {loading && <p className="text-sm text-gray-500">Carregando atendimentos do dia...</p>}
+        {!loading && appointments.length === 0 && (
+          <EmptyState
+            icon={<Calendar size={32} />}
+            title="Nenhum agendamento neste dia"
+            description="Não há pacientes agendados para a data selecionada."
+          />
+        )}
+        {!loading &&
+          appointments.map((apt) => {
+            const cfg = statusConfig[apt.status] || statusConfig.scheduled
+            return (
+              <Card
+                key={apt.id}
+                className="p-4 transition-all cursor-pointer hover:shadow-md"
+                onClick={() => setSelectedApt(apt)}
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-16 text-right flex-shrink-0">
+                    <p className="text-sm font-bold text-gray-900">{apt.time}</p>
+                  </div>
+                  <div className={`w-3 h-3 rounded-full flex-shrink-0 ${cfg.dot}`} />
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <p className="font-semibold text-gray-900">
-                          {apt.patient} <span className="text-gray-400 font-normal text-sm">· {apt.age} anos</span>
-                        </p>
-                        <p className="text-sm text-gray-500">
-                          {apt.type} · {apt.reason}
-                        </p>
+                        <p className="font-semibold text-gray-900">{apt.patient}</p>
+                        <p className="text-sm text-gray-500">{apt.date}</p>
                       </div>
                       <Badge variant={cfg.badge}>{cfg.label}</Badge>
                     </div>
-                  ) : (
-                    <div className="flex items-center justify-between">
-                      <p className="text-gray-400 text-sm italic">{apt.reason || 'Horário livre'}</p>
-                      {apt.status === 'available' && <Badge variant="neutral">Disponível</Badge>}
-                      {apt.status === 'cancelled' && <Badge variant="danger">Cancelado</Badge>}
-                    </div>
-                  )}
+                  </div>
                 </div>
-              </div>
-            </Card>
-          )
-        })}
+              </Card>
+            )
+          })}
       </div>
 
       <Modal open={!!selectedApt} onClose={() => setSelectedApt(null)} title="Detalhes do Agendamento" size="sm">
@@ -357,9 +355,7 @@ export function DoctorSchedulePage() {
               <Avatar name={selectedApt.patient} size="lg" />
               <div>
                 <p className="font-bold text-gray-900">{selectedApt.patient}</p>
-                <p className="text-sm text-gray-500">
-                  {selectedApt.age} anos · {selectedApt.type}
-                </p>
+                <p className="text-sm text-gray-500">{selectedApt.date}</p>
               </div>
             </div>
             <div className="space-y-2 mb-4 text-sm">
@@ -368,12 +364,10 @@ export function DoctorSchedulePage() {
                 <span className="font-medium">{selectedApt.time}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-500">Motivo</span>
-                <span className="font-medium">{selectedApt.reason}</span>
-              </div>
-              <div className="flex justify-between">
                 <span className="text-gray-500">Status</span>
-                <Badge variant={statusConfig[selectedApt.status].badge}>{statusConfig[selectedApt.status].label}</Badge>
+                <Badge variant={(statusConfig[selectedApt.status] || statusConfig.scheduled).badge}>
+                  {(statusConfig[selectedApt.status] || statusConfig.scheduled).label}
+                </Badge>
               </div>
             </div>
             {selectedApt.status === 'scheduled' && (
@@ -384,6 +378,7 @@ export function DoctorSchedulePage() {
                   className="flex-1 justify-center"
                   icon={<Edit3 size={14} />}
                   onClick={() => {
+                    setActiveConsultation(selectedApt)
                     setSelectedApt(null)
                     navigate('doctor-consultations')
                   }}
@@ -395,11 +390,8 @@ export function DoctorSchedulePage() {
                   size="sm"
                   icon={<X size={14} />}
                   onClick={() => {
-                    setAppointments((list) =>
-                      list.map((a) => (a.id === selectedApt.id ? { ...a, status: 'cancelled' } : a)),
-                    )
                     setSelectedApt(null)
-                    show('Consulta cancelada.', 'info')
+                    show('Endpoint de cancelamento ainda não disponível no backend.', 'info')
                   }}
                 >
                   Cancelar
@@ -415,36 +407,86 @@ export function DoctorSchedulePage() {
 
 // ── Doctor Consultations (Register) ──────────────────────────────────────────
 export function DoctorConsultationsPage() {
+  const { user, appointments, activeConsultation, setActiveConsultation, refreshAppointments } = useApp()
   const { show, ToastEl } = useToast()
-  const inProgress = todayAppointments.find((a) => a.id === 3)
-  const [form, setForm] = useState({ diagnosis: '', prescription: '', notes: '' })
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
-  const [saved, setSaved] = useState(false)
 
-  const save = () => {
-    setSaved(true)
-    show('Atendimento registrado com sucesso!', 'success')
-  }
+  const scheduledList = appointments.filter((a) => a.status === 'scheduled')
+  const current = activeConsultation || scheduledList[0] || null
 
-  const history = [
-    { date: '05/08/2026', type: 'Retorno', summary: 'Medicação ajustada. Pressão controlando bem.' },
-    { date: '10/07/2026', type: 'Consulta', summary: 'Diagnóstico inicial. ECG solicitado.' },
-    { date: '22/06/2026', type: 'Primeira consulta', summary: 'Queixa de hipertensão. Exames solicitados.' },
-  ]
+  const patientHistory = current?.patientId
+    ? appointments.filter((a) => a.patientId === current.patientId && a.id !== current.id)
+    : []
 
   return (
     <div className="max-w-3xl mx-auto">
       {ToastEl}
       <PageHeader title="Registro de Atendimento" subtitle="Documente o atendimento em curso" />
 
-      {/* Current patient */}
+      {!current ? (
+        <EmptyState
+          icon={<Edit3 size={32} />}
+          title="Nenhum atendimento selecionado"
+          description="Selecione uma consulta agendada na sua Agenda para registrar o prontuário."
+        />
+      ) : (
+        <ConsultationEditor
+          key={current.id}
+          current={current}
+          userId={user.id}
+          patientHistory={patientHistory}
+          onSaved={async (updated) => {
+            setActiveConsultation(updated)
+            await refreshAppointments()
+            show('Atendimento registrado com sucesso!', 'success')
+          }}
+          onError={(msg) => show(msg, 'error')}
+        />
+      )}
+    </div>
+  )
+}
+
+function ConsultationEditor({ current, userId, patientHistory, onSaved, onError }) {
+  const [form, setForm] = useState({
+    diagnosis: current.diagnosis || '',
+    prescription: current.prescription || '',
+    notes: current.notes || '',
+  })
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  const save = async () => {
+    if (!form.diagnosis.trim()) {
+      onError('O diagnóstico é obrigatório.')
+      return
+    }
+    setSaving(true)
+    try {
+      const updated = await registrarAtendimento(current.id, userId, {
+        diagnostico: form.diagnosis,
+        prescricao: form.prescription,
+        observacoes: form.notes,
+      })
+      setSaved(true)
+      await onSaved(updated)
+    } catch (err) {
+      onError(err.message || 'Erro ao registrar atendimento.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
       <div
         className="rounded-2xl p-5 mb-6 text-white"
         style={{ background: 'linear-gradient(135deg, #1a3a6b, #0e9f8e)' }}
       >
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center font-bold text-lg">
-            {inProgress.patient
+            {current.patient
               .split(' ')
               .map((n) => n[0])
               .slice(0, 2)
@@ -453,13 +495,15 @@ export function DoctorConsultationsPage() {
           <div>
             <div className="flex items-center gap-2">
               <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
-              <p className="text-white/70 text-sm">Em atendimento</p>
+              <p className="text-white/70 text-sm">
+                {current.status === 'completed' ? 'Atendimento finalizado' : 'Em atendimento'}
+              </p>
             </div>
             <p className="font-bold text-xl" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-              {inProgress.patient}
+              {current.patient}
             </p>
             <p className="text-white/70 text-sm">
-              {inProgress.type} · {inProgress.time}
+              {current.date} · {current.time}
             </p>
           </div>
         </div>
@@ -473,7 +517,7 @@ export function DoctorConsultationsPage() {
             </h3>
             <div className="space-y-4">
               <div>
-                <label className="text-sm font-medium text-gray-700 block mb-1.5">Diagnóstico</label>
+                <label className="text-sm font-medium text-gray-700 block mb-1.5">Diagnóstico *</label>
                 <textarea
                   value={form.diagnosis}
                   onChange={set('diagnosis')}
@@ -497,14 +541,14 @@ export function DoctorConsultationsPage() {
                 <textarea
                   value={form.notes}
                   onChange={set('notes')}
-                  placeholder="Notas privadas (não visíveis ao paciente)..."
+                  placeholder="Notas privadas..."
                   className="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm text-gray-900 resize-none outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
                   rows={2}
                 />
               </div>
             </div>
             <div className="flex gap-3 mt-5">
-              <Btn onClick={save} variant="accent" icon={<Save size={16} />} loading={false}>
+              <Btn onClick={save} variant="accent" icon={<Save size={16} />} loading={saving}>
                 Salvar Atendimento
               </Btn>
             </div>
@@ -522,19 +566,23 @@ export function DoctorConsultationsPage() {
             Histórico do Paciente
           </h3>
           <div className="space-y-3">
-            {history.map((h, i) => (
-              <Card key={i} className="p-4">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs text-gray-400">{h.date}</span>
-                  <Badge variant="neutral">{h.type}</Badge>
-                </div>
-                <p className="text-sm text-gray-600">{h.summary}</p>
-              </Card>
-            ))}
+            {patientHistory.length === 0 ? (
+              <p className="text-xs text-gray-400">Nenhum atendimento anterior registrado.</p>
+            ) : (
+              patientHistory.map((h) => (
+                <Card key={h.id} className="p-4">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xs text-gray-400">{h.date}</span>
+                    <Badge variant="neutral">{h.time}</Badge>
+                  </div>
+                  <p className="text-sm text-gray-600">{h.diagnosis || h.notes || 'Sem observações.'}</p>
+                </Card>
+              ))
+            )}
           </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }
 
@@ -591,7 +639,7 @@ export function DoctorAvailabilityPage() {
           <Btn
             variant="accent"
             icon={<Save size={16} />}
-            onClick={() => show('Disponibilidade salva com sucesso!', 'success')}
+            onClick={() => show('Disponibilidade salva localmente.', 'success')}
           >
             Salvar Alterações
           </Btn>
@@ -619,7 +667,7 @@ export function DoctorAvailabilityPage() {
               </div>
             ))}
             {slots.map((slot) => (
-              <React.Fragment key={slot}>
+              <Fragment key={slot}>
                 <div className="text-right pr-3 text-xs text-gray-400 font-medium flex items-center justify-end">
                   {slot}
                 </div>
@@ -636,7 +684,7 @@ export function DoctorAvailabilityPage() {
                     </button>
                   )
                 })}
-              </React.Fragment>
+              </Fragment>
             ))}
           </div>
         </Card>
@@ -778,9 +826,9 @@ export function DoctorProfilePage() {
             <h2 className="text-xl font-bold text-gray-900" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
               {user.name}
             </h2>
-            <p className="text-gray-500">{user.specialty || 'Cardiologia'}</p>
+            <p className="text-gray-500">{user.specialty || 'Profissional de Saúde'}</p>
             <div className="flex gap-2 mt-1">
-              <Badge variant="primary">{user.crm || 'CRM-SP 45823'}</Badge>
+              {user.crm && <Badge variant="primary">{user.crm}</Badge>}
               <Badge variant="success">Ativo</Badge>
             </div>
           </div>

@@ -4,14 +4,18 @@ const defaultContext = {
   page: 'login',
   role: null,
   navigate: () => {},
-  login: () => false,
-  register: () => false,
+  login: async () => false,
+  register: async () => false,
   logout: () => {},
   updateUser: () => {},
   user: { name: '', email: '' },
   appointments: [],
-  addAppointment: () => {},
-  cancelAppointment: () => {},
+  loadingAppointments: false,
+  refreshAppointments: async () => {},
+  preselectedBooking: null,
+  setPreselectedBooking: () => {},
+  activeConsultation: null,
+  setActiveConsultation: () => {},
 }
 
 export const AppContext = createContext(defaultContext)

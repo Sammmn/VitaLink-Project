@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AUTH_PAGES } from './constants'
 import { AppContext } from './AppContext'
 import Layout from './components/Layout'
-import { upcomingAppointments } from './mockData'
 import { getToken, setUnauthorizedHandler } from './services/api'
 import { fetchCurrentUser, loginRequest, logoutRequest, registerRequest } from './services/authService'
+import { listarHistoricoConsultas } from './services/clinicService'
 
 // ── Auth pages ────────────────────────────────────────────────────────────
 import { LoginPage, RegisterPage } from './pages/AuthPages'
@@ -78,7 +78,10 @@ export default function App() {
   const [page, setPage] = useState('login')
   const [role, setRoleState] = useState(null)
   const [user, setUser] = useState(null)
-  const [appointments, setAppointments] = useState(upcomingAppointments)
+  const [appointments, setAppointments] = useState([])
+  const [loadingAppointments, setLoadingAppointments] = useState(false)
+  const [preselectedBooking, setPreselectedBooking] = useState(null)
+  const [activeConsultation, setActiveConsultation] = useState(null)
   const [restoringSession, setRestoringSession] = useState(() => Boolean(getToken()))
 
   const navigate = (p) => {
@@ -86,19 +89,35 @@ export default function App() {
     window.scrollTo(0, 0)
   }
 
-  const startSession = (session) => {
+  const refreshAppointments = useCallback(async () => {
+    if (!getToken()) return
+    setLoadingAppointments(true)
+    try {
+      const list = await listarHistoricoConsultas()
+      setAppointments(list)
+    } catch {
+      // Mantém estado atual caso falhe pontualmente
+    } finally {
+      setLoadingAppointments(false)
+    }
+  }, [])
+
+  const startSession = async (session) => {
     setUser(session.user)
     setRoleState(session.role)
-    setAppointments(upcomingAppointments)
     navigate(`${session.role}-dashboard`)
+    await refreshAppointments()
   }
 
-  const logout = () => {
+  const logout = useCallback(() => {
     logoutRequest()
     setUser(null)
     setRoleState(null)
+    setAppointments([])
+    setPreselectedBooking(null)
+    setActiveConsultation(null)
     setPage('login')
-  }
+  }, [])
 
   useEffect(() => {
     setUnauthorizedHandler(logout)
@@ -106,10 +125,11 @@ export default function App() {
     if (!getToken()) return
 
     fetchCurrentUser()
-      .then((session) => {
+      .then(async (session) => {
         setUser(session.user)
         setRoleState(session.role)
         setPage((current) => (AUTH_PAGES.includes(current) ? `${session.role}-dashboard` : current))
+        await refreshAppointments()
       })
       .catch(() => {
         logoutRequest()
@@ -117,23 +137,19 @@ export default function App() {
       .finally(() => {
         setRestoringSession(false)
       })
-  }, [])
+  }, [logout, refreshAppointments])
 
   const login = async (email, password) => {
     const session = await loginRequest(email, password)
-    startSession(session)
+    await startSession(session)
     return true
   }
 
   const register = async (data) => {
     const session = await registerRequest(data)
-    startSession(session)
+    await startSession(session)
     return true
   }
-
-  const addAppointment = (data) => setAppointments((list) => [...list, { ...data, id: Date.now(), status: 'pending' }])
-
-  const cancelAppointment = (id) => setAppointments((list) => list.filter((a) => a.id !== id))
 
   const updateUser = (changes) => setUser((u) => (u ? { ...u, ...changes } : u))
 
@@ -160,8 +176,12 @@ export default function App() {
         updateUser,
         user: user ?? { name: '', email: '' },
         appointments,
-        addAppointment,
-        cancelAppointment,
+        loadingAppointments,
+        refreshAppointments,
+        preselectedBooking,
+        setPreselectedBooking,
+        activeConsultation,
+        setActiveConsultation,
       }}
     >
       {isAuth ? (

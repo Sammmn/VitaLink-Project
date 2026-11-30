@@ -1,7 +1,12 @@
-import React, { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../AppContext'
 import { Card, Btn, Avatar, Modal, PageHeader, EmptyState } from '../components/ui'
 import { useToast } from '../components/useToast'
+import {
+  buscarHorariosDisponiveis,
+  listarEspecialidades,
+  listarMedicosPorEspecialidade,
+} from '../services/clinicService'
 import {
   Heart,
   Activity,
@@ -17,153 +22,98 @@ import {
   ArrowLeft,
 } from 'lucide-react'
 
-const specialties = [
-  { id: 1, name: 'Cardiologia', icon: <Heart size={22} />, color: '#ef4444', count: 4 },
-  { id: 2, name: 'Dermatologia', icon: <Activity size={22} />, color: '#8b5cf6', count: 3 },
-  { id: 3, name: 'Ortopedia', icon: <Bone size={22} />, color: '#f59e0b', count: 5 },
-  { id: 4, name: 'Pediatria', icon: <Baby size={22} />, color: '#10b981', count: 3 },
-  { id: 5, name: 'Neurologia', icon: <Brain size={22} />, color: '#3b82f6', count: 2 },
-  { id: 6, name: 'Oftalmologia', icon: <Eye size={22} />, color: '#06b6d4', count: 2 },
-  { id: 7, name: 'Ginecologia', icon: <Stethoscope size={22} />, color: '#ec4899', count: 4 },
-  { id: 8, name: 'Clínica Geral', icon: <Activity size={22} />, color: '#0e9f8e', count: 6 },
-]
-
-const doctors = [
-  {
-    id: 1,
-    name: 'Dr. Bilola Cilola',
-    specialty: 'Cardiologia',
-    crm: 'CRM-BA 45823',
-    rating: 4.8,
-    experience: '15 anos',
-    location: 'São Paulo, SP',
-  },
-  {
-    id: 2,
-    name: 'Dra. Marina Silva',
-    specialty: 'Dermatologia',
-    crm: 'CRM-SP 38291',
-    rating: 4.9,
-    experience: '12 anos',
-    location: 'São Paulo, SP',
-  },
-  {
-    id: 3,
-    name: 'Dr. Rafael Torres',
-    specialty: 'Ortopedia',
-    crm: 'CRM-SP 52047',
-    rating: 4.7,
-    experience: '18 anos',
-    location: 'São Paulo, SP',
-  },
-  {
-    id: 4,
-    name: 'Dra. Juliana Costa',
-    specialty: 'Pediatria',
-    crm: 'CRM-SP 29384',
-    rating: 4.9,
-    experience: '10 anos',
-    location: 'São Paulo, SP',
-  },
-  {
-    id: 5,
-    name: 'Dr. Marcos Oliveira',
-    specialty: 'Neurologia',
-    crm: 'CRM-SP 61823',
-    rating: 4.8,
-    experience: '20 anos',
-    location: 'São Paulo, SP',
-  },
-  {
-    id: 6,
-    name: 'Dra. Fernanda Lima',
-    specialty: 'Ginecologia',
-    crm: 'CRM-SP 44912',
-    rating: 4.9,
-    experience: '14 anos',
-    location: 'São Paulo, SP',
-  },
-  {
-    id: 7,
-    name: 'Dr. Paulo Nogueira',
-    specialty: 'Oftalmologia',
-    crm: 'CRM-SP 57104',
-    rating: 4.7,
-    experience: '16 anos',
-    location: 'São Paulo, SP',
-  },
-  {
-    id: 8,
-    name: 'Dra. Renata Alves',
-    specialty: 'Clínica Geral',
-    crm: 'CRM-SP 36419',
-    rating: 4.6,
-    experience: '8 anos',
-    location: 'São Paulo, SP',
-  },
-  {
-    id: 9,
-    name: 'Dr. Carlos Mendes',
-    specialty: 'Cardiologia',
-    crm: 'CRM-SP 34521',
-    rating: 4.8,
-    experience: '13 anos',
-    location: 'Rio de Janeiro, RJ',
-  },
-  {
-    id: 10,
-    name: 'Dra. Ana Beatriz',
-    specialty: 'Dermatologia',
-    crm: 'CRM-RJ 22310',
-    rating: 4.9,
-    experience: '9 anos',
-    location: 'Curitiba, PR',
-  },
-]
-
-const timeSlots = [
-  { time: '08:00', available: true },
-  { time: '08:30', available: false },
-  { time: '09:00', available: true },
-  { time: '09:30', available: true },
-  { time: '10:00', available: false },
-  { time: '10:30', available: true },
-  { time: '11:00', available: true },
-  { time: '11:30', available: false },
-  { time: '14:00', available: true },
-  { time: '14:30', available: true },
-  { time: '15:00', available: false },
-  { time: '15:30', available: true },
-  { time: '16:00', available: true },
-  { time: '16:30', available: true },
-]
+function renderSpecialtyIcon(iconKey, size = 22) {
+  const icons = {
+    heart: <Heart size={size} />,
+    activity: <Activity size={size} />,
+    bone: <Bone size={size} />,
+    baby: <Baby size={size} />,
+    brain: <Brain size={size} />,
+    eye: <Eye size={size} />,
+    stethoscope: <Stethoscope size={size} />,
+  }
+  return icons[iconKey] || <Stethoscope size={size} />
+}
 
 export function PatientDoctorListPage() {
-  const { navigate } = useApp()
+  const { navigate, setPreselectedBooking } = useApp()
   const { show, ToastEl } = useToast()
 
+  const showRef = useRef(show)
+  useEffect(() => {
+    showRef.current = show
+  }, [show])
+
+  const [specialties, setSpecialties] = useState([])
+  const [loadingSpecialties, setLoadingSpecialties] = useState(true)
   const [selectedSpecialty, setSelectedSpecialty] = useState(null)
+
+  const [doctors, setDoctors] = useState([])
+  const [loadingDoctors, setLoadingDoctors] = useState(false)
+
   const [selectedDoctor, setSelectedDoctor] = useState(null)
   const [showDoctorModal, setShowDoctorModal] = useState(false)
+  const [todaySlots, setTodaySlots] = useState([])
+  const [loadingSlots, setLoadingSlots] = useState(false)
 
-  const filteredDoctors = selectedSpecialty
-    ? doctors.filter((doctor) => doctor.specialty === selectedSpecialty.name)
-    : []
+  useEffect(() => {
+    let active = true
+    listarEspecialidades()
+      .then((list) => {
+        if (active) setSpecialties(list)
+      })
+      .catch((err) => {
+        // 3. Usa showRef.current em vez de show() direto
+        if (active) showRef.current(err.message || 'Erro ao carregar especialidades.', 'error')
+      })
+      .finally(() => {
+        if (active) setLoadingSpecialties(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
-  const handleSpecialtySelect = (specialty) => {
+  const handleSpecialtySelect = async (specialty) => {
     setSelectedSpecialty(specialty)
     setSelectedDoctor(null)
+    setLoadingDoctors(true)
+    try {
+      const list = await listarMedicosPorEspecialidade(specialty.id)
+      setDoctors(list)
+    } catch (err) {
+      setDoctors([])
+      show(err.message || 'Erro ao carregar médicos da especialidade.', 'error')
+    } finally {
+      setLoadingDoctors(false)
+    }
   }
 
-  const handleDoctorSelect = (doctor) => {
+  const handleDoctorSelect = async (doctor) => {
     setSelectedDoctor(doctor)
     setShowDoctorModal(true)
+    setTodaySlots([])
+    setLoadingSlots(true)
+
+    const todayISO = new Date().toISOString().split('T')[0]
+    try {
+      const slots = await buscarHorariosDisponiveis(doctor.id, todayISO)
+      setTodaySlots(slots)
+    } catch {
+      setTodaySlots([])
+    } finally {
+      setLoadingSlots(false)
+    }
   }
 
   const handleScheduleRedirect = () => {
+    if (!selectedDoctor) return
+    setPreselectedBooking({
+      specialty: selectedSpecialty,
+      doctor: selectedDoctor,
+    })
     setShowDoctorModal(false)
     navigate('patient-schedule')
-    show(`Você será levado para agendar com ${selectedDoctor?.name}.`, 'info')
   }
 
   return (
@@ -180,28 +130,41 @@ export function PatientDoctorListPage() {
           Escolha uma especialidade
         </h2>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-          {specialties.map((specialty) => (
-            <button
-              key={specialty.id}
-              onClick={() => handleSpecialtySelect(specialty)}
-              className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all ${selectedSpecialty?.id === specialty.id
-                ? 'border-accent bg-accent/5 shadow-md'
-                : 'border-gray-200 bg-white hover:border-accent hover:shadow-sm'
-              }`}
-            >
-              <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center"
-                style={{ background: `${specialty.color}15`, color: specialty.color }}
+        {loadingSpecialties ? (
+          <p className="text-sm text-gray-500">Carregando especialidades...</p>
+        ) : specialties.length === 0 ? (
+          <EmptyState
+            icon={<Stethoscope size={32} />}
+            title="Nenhuma especialidade cadastrada"
+            description="Ainda não existem especialidades registradas no banco de dados."
+          />
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+            {specialties.map((specialty) => (
+              <button
+                key={specialty.id}
+                onClick={() => handleSpecialtySelect(specialty)}
+                className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all ${
+                  selectedSpecialty?.id === specialty.id
+                    ? 'border-accent bg-accent/5 shadow-md'
+                    : 'border-gray-200 bg-white hover:border-accent hover:shadow-sm'
+                }`}
               >
-                {specialty.icon}
-              </div>
+                <div
+                  className="w-12 h-12 rounded-xl flex items-center justify-center"
+                  style={{ background: `${specialty.color}15`, color: specialty.color }}
+                >
+                  {renderSpecialtyIcon(specialty.iconKey)}
+                </div>
 
-              <span className="text-xs font-semibold text-gray-800 text-center">{specialty.name}</span>
-              <span className="text-xs text-gray-400">{specialty.count} médicos</span>
-            </button>
-          ))}
-        </div>
+                <span className="text-xs font-semibold text-gray-800 text-center">{specialty.name}</span>
+                <span className="text-xs text-gray-400">
+                  {specialty.count} {specialty.count === 1 ? 'médico' : 'médicos'}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {selectedSpecialty ? (
@@ -211,6 +174,7 @@ export function PatientDoctorListPage() {
               onClick={() => {
                 setSelectedSpecialty(null)
                 setSelectedDoctor(null)
+                setDoctors([])
               }}
               className="p-2 hover:bg-gray-100 rounded-lg text-gray-500 transition"
             >
@@ -222,12 +186,16 @@ export function PatientDoctorListPage() {
                 Médicos - {selectedSpecialty.name}
               </h2>
               <p className="text-sm text-gray-500">
-                {filteredDoctors.length} {filteredDoctors.length === 1 ? 'médico disponível' : 'médicos disponíveis'}
+                {loadingDoctors
+                  ? 'Buscando médicos...'
+                  : `${doctors.length} ${doctors.length === 1 ? 'médico disponível' : 'médicos disponíveis'}`}
               </p>
             </div>
           </div>
 
-          {filteredDoctors.length === 0 ? (
+          {loadingDoctors ? (
+            <p className="text-sm text-gray-500">Carregando profissionais...</p>
+          ) : doctors.length === 0 ? (
             <EmptyState
               icon={<Stethoscope size={32} />}
               title="Nenhum médico encontrado"
@@ -235,13 +203,13 @@ export function PatientDoctorListPage() {
             />
           ) : (
             <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredDoctors.map((doctor) => (
+              {doctors.map((doctor) => (
                 <Card key={doctor.id} className="p-5 hover:shadow-md transition-all">
                   <div className="flex items-start gap-3 mb-4">
                     <Avatar name={doctor.name} size="lg" />
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-gray-900 text-sm">{doctor.name}</p>
-                      <p className="text-xs text-gray-500 mb-1">{doctor.specialty}</p>
+                      <p className="text-xs text-gray-500 mb-1">{doctor.specialties.join(', ') || doctor.specialty}</p>
                       <div className="flex items-center gap-1">
                         <Star size={12} className="text-amber-400 fill-amber-400" />
                         <span className="text-xs font-semibold text-gray-700">{doctor.rating}</span>
@@ -250,9 +218,11 @@ export function PatientDoctorListPage() {
                   </div>
 
                   <div className="space-y-2 mb-4 pb-4 border-b border-gray-100">
-                    <div className="flex items-center gap-2 text-xs text-gray-600">
-                      <Clock size={12} /> {doctor.experience}
-                    </div>
+                    {doctor.consultationFee != null && (
+                      <div className="flex items-center gap-2 text-xs text-gray-600">
+                        <Clock size={12} /> Consulta: R$ {Number(doctor.consultationFee).toFixed(2).replace('.', ',')}
+                      </div>
+                    )}
                     <div className="flex items-center gap-2 text-xs text-gray-600">
                       <MapPin size={12} /> {doctor.location}
                     </div>
@@ -299,7 +269,9 @@ export function PatientDoctorListPage() {
                 <p className="font-bold text-gray-900 text-lg" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
                   {selectedDoctor.name}
                 </p>
-                <p className="text-gray-600 text-sm">{selectedDoctor.specialty}</p>
+                <p className="text-gray-600 text-sm">
+                  {selectedDoctor.specialties.join(', ') || selectedDoctor.specialty}
+                </p>
 
                 <div className="flex items-center gap-2 mt-2">
                   <div className="flex items-center gap-1">
@@ -323,32 +295,48 @@ export function PatientDoctorListPage() {
             <div className="space-y-3">
               {[
                 { label: 'CRM', value: selectedDoctor.crm },
-                { label: 'Experiência', value: selectedDoctor.experience },
                 { label: 'Localização', value: selectedDoctor.location },
+                ...(selectedDoctor.consultationFee != null
+                  ? [
+                      {
+                        label: 'Valor da consulta',
+                        value: `R$ ${Number(selectedDoctor.consultationFee).toFixed(2).replace('.', ',')}`,
+                      },
+                    ]
+                  : []),
               ].map((item) => (
                 <div key={item.label} className="flex justify-between items-center text-sm">
                   <span className="text-gray-600">{item.label}</span>
                   <span className="font-medium text-gray-900">{item.value}</span>
                 </div>
               ))}
+              {selectedDoctor.bio && (
+                <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl">{selectedDoctor.bio}</p>
+              )}
             </div>
 
             <div>
-              <h4 className="text-sm font-semibold text-gray-900 mb-3">Próximos horários disponíveis</h4>
-              <div className="grid grid-cols-4 gap-2">
-                {timeSlots.slice(0, 8).map((slot) => (
-                  <div
-                    key={slot.time}
-                    className={`py-2 px-2 rounded-lg text-xs font-medium text-center ${
-                      slot.available
-                        ? 'bg-success-light text-success border border-success'
-                        : 'bg-gray-100 text-gray-400 line-through'
-                    }`}
-                  >
-                    {slot.time}
-                  </div>
-                ))}
-              </div>
+              <h4 className="text-sm font-semibold text-gray-900 mb-3">Horários de hoje</h4>
+              {loadingSlots ? (
+                <p className="text-xs text-gray-400">Consultando agenda...</p>
+              ) : todaySlots.length === 0 ? (
+                <p className="text-xs text-gray-500">Sem horários configurados para hoje. Escolha outra data ao agendar.</p>
+              ) : (
+                <div className="grid grid-cols-4 gap-2">
+                  {todaySlots.slice(0, 8).map((slot) => (
+                    <div
+                      key={slot.time}
+                      className={`py-2 px-2 rounded-lg text-xs font-medium text-center ${
+                        slot.available
+                          ? 'bg-success-light text-success border border-success'
+                          : 'bg-gray-100 text-gray-400 line-through'
+                      }`}
+                    >
+                      {slot.time}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex gap-3 pt-3">
