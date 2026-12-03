@@ -28,7 +28,9 @@ function normalizeSpecialty(dto) {
 }
 
 function normalizeDoctor(dto) {
-  const specialties = Array.isArray(dto.especialidades) ? dto.especialidades : []
+  const specialties = Array.isArray(dto.especialidades)
+    ? dto.especialidades.map((e) => (typeof e === 'string' ? e : e.nome))
+    : []
   return {
     id: dto.id,
     name: dto.nome,
