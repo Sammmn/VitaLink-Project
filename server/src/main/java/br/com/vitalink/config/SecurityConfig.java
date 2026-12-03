@@ -53,6 +53,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/register").permitAll()
                         // RBAC (docs/RBAC.md)
                         .requestMatchers(HttpMethod.POST, "/medicos", "/administradores").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/especialidades").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/psicologos").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/fisioterapeutas").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/agendas").hasAnyRole("ADMIN", "PROFISSIONAL")

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../AppContext'
 import {
+  cadastrarEspecialidade,
   cadastrarMedico,
   listarEspecialidades,
   listarHistoricoConsultas,
@@ -216,6 +217,10 @@ export function AdminDoctorsPage() {
   const [newDoc, setNewDoc] = useState(emptyForm)
   const [addError, setAddError] = useState('')
 
+  const [showNewSpecialty, setShowNewSpecialty] = useState(false)
+  const [newSpecialtyName, setNewSpecialtyName] = useState('')
+  const [savingSpecialty, setSavingSpecialty] = useState(false)
+
   useEffect(() => {
     let active = true
     Promise.all([listarTodosMedicos(), listarEspecialidades()])
@@ -286,6 +291,24 @@ export function AdminDoctorsPage() {
   const setNew = (k) => (e) => {
     setNewDoc((f) => ({ ...f, [k]: e.target.value }))
     setAddError('')
+  }
+
+  const addSpecialty = async () => {
+    if (!newSpecialtyName.trim()) return
+
+    setSavingSpecialty(true)
+    try {
+      const created = await cadastrarEspecialidade(newSpecialtyName)
+      setSpecialties((list) => [...list, created])
+      setNewDoc((f) => ({ ...f, specialtyId: String(created.id) }))
+      setNewSpecialtyName('')
+      setShowNewSpecialty(false)
+      show('Especialidade cadastrada com sucesso!', 'success')
+    } catch (err) {
+      show(err.message || 'Erro ao cadastrar especialidade.', 'error')
+    } finally {
+      setSavingSpecialty(false)
+    }
   }
 
   return (
@@ -429,7 +452,7 @@ export function AdminDoctorsPage() {
             <Input label="Telefone" placeholder="(71) 99999-9999" value={newDoc.phone} onChange={setNew('phone')} />
             <Input label="CPF" placeholder="000.000.000-00" value={newDoc.cpf} onChange={setNew('cpf')} />
 
-            <div>
+            <div className="col-span-2">
               <label className="text-xs font-semibold text-gray-600 block mb-1.5">Especialidade *</label>
               <select
                 value={newDoc.specialtyId}
@@ -443,6 +466,39 @@ export function AdminDoctorsPage() {
                   </option>
                 ))}
               </select>
+
+              {showNewSpecialty ? (
+                <div className="flex items-center gap-2 mt-2">
+                  <input
+                    autoFocus
+                    placeholder="Nome da nova especialidade"
+                    value={newSpecialtyName}
+                    onChange={(e) => setNewSpecialtyName(e.target.value)}
+                    className="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                  />
+                  <Btn size="sm" variant="accent" loading={savingSpecialty} onClick={addSpecialty}>
+                    Adicionar
+                  </Btn>
+                  <Btn
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setShowNewSpecialty(false)
+                      setNewSpecialtyName('')
+                    }}
+                  >
+                    Cancelar
+                  </Btn>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowNewSpecialty(true)}
+                  className="mt-1.5 text-xs font-semibold text-primary hover:underline"
+                >
+                  + Nova especialidade
+                </button>
+              )}
             </div>
 
             <Input

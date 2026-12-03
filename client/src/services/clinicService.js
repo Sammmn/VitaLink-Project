@@ -85,6 +85,14 @@ export async function listarEspecialidades() {
   return Array.isArray(data) ? data.map(normalizeSpecialty) : []
 }
 
+export async function cadastrarEspecialidade(nome) {
+  const created = await apiFetch('/api/especialidades', {
+    method: 'POST',
+    body: JSON.stringify({ nome: nome.trim() }),
+  })
+  return normalizeSpecialty(created)
+}
+
 export async function listarTodosMedicos() {
   const data = await apiFetch('/medicos/lista/todos')
   return Array.isArray(data) ? data.map(normalizeDoctor) : []
