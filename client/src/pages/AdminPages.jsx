@@ -6,10 +6,14 @@ import {
   listarEspecialidades,
   listarHistoricoConsultas,
   listarTodosMedicos,
+  atualizarPaciente,
+  cadastrarPaciente,
+  listarTodosPacientes,
+  removerPaciente,
 } from '../services/clinicService'
 import { Card, Btn, Badge, Avatar, Input, Modal, StatCard, PageHeader, Tabs, Table, EmptyState } from '../components/ui'
 import { useToast } from '../components/useToast'
-import { Users, Calendar, Plus, Search, CheckCircle, AlertCircle, Download, Stethoscope } from 'lucide-react'
+import { Users, Calendar, Plus, Search, CheckCircle, AlertCircle, Download, Stethoscope, Pencil, Trash2 } from 'lucide-react'
 import {
   BarChart,
   Bar,
@@ -540,15 +544,358 @@ export function AdminDoctorsPage() {
 
 // ── Admin Patients ─────────────────────────────────────────────────────────────
 export function AdminPatientsPage() {
+  const { show, ToastEl } = useToast()
+  const [patients, setPatients] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState(null)
+
+  const emptyForm = { name: '', cpf: '', email: '', password: '', phone: '' }
+  const [showAdd, setShowAdd] = useState(false)
+  const [newPatient, setNewPatient] = useState(emptyForm)
+  const [addError, setAddError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const [editingPatient, setEditingPatient] = useState(null)
+  const [editForm, setEditForm] = useState(emptyForm)
+  const [editError, setEditError] = useState('')
+  const [updating, setUpdating] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    listarTodosPacientes()
+        .then((list) => {
+          if (active) setPatients(list)
+        })
+        .catch((err) => {
+          if (active) show(err.message || 'Erro ao carregar pacientes.', 'error')
+        })
+        .finally(() => {
+          if (active) setLoading(false)
+        })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const filtered = patients.filter((p) => {
+    const q = search.toLowerCase()
+    return (
+        p.name.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q) ||
+        (p.cpf && p.cpf.toLowerCase().includes(q))
+    )
+  })
+
+  const setNew = (k) => (e) => {
+    setNewPatient((f) => ({ ...f, [k]: e.target.value }))
+    setAddError('')
+  }
+
+  const handleCreate = async () => {
+    if (!newPatient.name.trim() || !/^\S+@\S+\.\S+$/.test(newPatient.email.trim())) {
+      setAddError('Informe o nome completo e um e-mail válido.')
+      return
+    }
+    if (newPatient.password.length < 8 || newPatient.password.length > 72) {
+      setAddError('A senha deve ter entre 8 e 72 caracteres.')
+      return
+    }
+
+    setSaving(true)
+    setAddError('')
+    try {
+      const created = await cadastrarPaciente({
+        nome: newPatient.name,
+        cpf: newPatient.cpf,
+        email: newPatient.email,
+        senha: newPatient.password,
+        telefone: newPatient.phone,
+      })
+      setPatients((list) => [...list, created].sort((a, b) => a.name.localeCompare(b.name)))
+      setNewPatient(emptyForm)
+      setShowAdd(false)
+      show('Paciente cadastrado com sucesso!', 'success')
+    } catch (err) {
+      const fieldErrors = err.campos ? Object.values(err.campos).join(' · ') : ''
+      setAddError(fieldErrors || err.message || 'Erro ao cadastrar paciente.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const openEdit = (patient, e) => {
+    if (e) e.stopPropagation()
+    setEditingPatient(patient)
+    setEditForm({
+      name: patient.name || '',
+      cpf: patient.cpf || '',
+      email: patient.email || '',
+      password: '',
+      phone: patient.phone || '',
+    })
+    setEditError('')
+  }
+
+  const setEdit = (k) => (e) => {
+    setEditForm((f) => ({ ...f, [k]: e.target.value }))
+    setEditError('')
+  }
+
+  const handleUpdate = async () => {
+    if (!editForm.name.trim() || !/^\S+@\S+\.\S+$/.test(editForm.email.trim())) {
+      setEditError('Informe o nome completo e um e-mail válido.')
+      return
+    }
+    if (editForm.password && (editForm.password.length < 8 || editForm.password.length > 72)) {
+      setEditError('A nova senha deve ter entre 8 e 72 caracteres.')
+      return
+    }
+
+    setUpdating(true)
+    setEditError('')
+    try {
+      const updated = await atualizarPaciente(editingPatient.id, {
+        nome: editForm.name,
+        cpf: editForm.cpf,
+        email: editForm.email,
+        telefone: editForm.phone,
+        senha: editForm.password,
+      })
+      setPatients((list) =>
+          list.map((p) => (p.id === updated.id ? updated : p)).sort((a, b) => a.name.localeCompare(b.name)),
+      )
+      setEditingPatient(null)
+      show('Paciente atualizado com sucesso!', 'success')
+    } catch (err) {
+      const fieldErrors = err.campos ? Object.values(err.campos).join(' · ') : ''
+      setEditError(fieldErrors || err.message || 'Erro ao atualizar paciente.')
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  const handleDelete = async (patient, e) => {
+    if (e) e.stopPropagation()
+    if (!window.confirm(`Deseja realmente remover o paciente "${patient.name}"?`)) return
+
+    setDeletingId(patient.id)
+    try {
+      await removerPaciente(patient.id)
+      setPatients((list) => list.filter((p) => p.id !== patient.id))
+      if (selected?.id === patient.id) setSelected(null)
+      show('Paciente removido com sucesso!', 'success')
+    } catch (err) {
+      show(err.message || 'Não foi possível remover o paciente.', 'error')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
-    <div className="max-w-5xl mx-auto">
-      <PageHeader title="Gestão de Pacientes" subtitle="Cadastro e acompanhamento de pacientes" />
-      <EmptyState
-        icon={<Users size={32} />}
-        title="Listagem geral indisponível no backend"
-        description="O PacienteController possui apenas cadastro (POST /pacientes). Adicione um endpoint GET /pacientes no servidor para listar os pacientes aqui."
-      />
-    </div>
+      <div className="max-w-5xl mx-auto">
+        {ToastEl}
+        <PageHeader
+            title="Gestão de Pacientes"
+            subtitle={`${patients.length} pacientes cadastrados`}
+            actions={
+              <Btn variant="accent" icon={<Plus size={16} />} onClick={() => setShowAdd(true)}>
+                Novo Paciente
+              </Btn>
+            }
+        />
+
+        <div className="mb-5">
+          <Input
+              placeholder="Buscar paciente por nome, e-mail ou CPF..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              prefix={<Search size={16} />}
+          />
+        </div>
+
+        {loading ? (
+            <p className="text-sm text-gray-500">Carregando pacientes...</p>
+        ) : filtered.length === 0 ? (
+            <EmptyState
+                icon={<Users size={32} />}
+                title="Nenhum paciente encontrado"
+                description="Cadastre pacientes clicando em Novo Paciente ou ajuste o filtro de busca."
+            />
+        ) : (
+            <Card>
+              <Table
+                  cols={[
+                    {
+                      key: 'name',
+                      label: 'Paciente',
+                      render: (r) => (
+                          <div className="flex items-center gap-3">
+                            <Avatar name={r.name} size="sm" />
+                            <div>
+                              <p className="font-medium text-gray-900">{r.name}</p>
+                              <p className="text-xs text-gray-400">{r.email}</p>
+                            </div>
+                          </div>
+                      ),
+                    },
+                    { key: 'cpf', label: 'CPF', render: (r) => r.cpf || '—' },
+                    { key: 'phone', label: 'Telefone', render: (r) => r.phone || '—' },
+                    {
+                      key: 'status',
+                      label: 'Status',
+                      render: (r) => <Badge variant={statusBadge[r.status]}>{statusLabel[r.status]}</Badge>,
+                    },
+                    {
+                      key: 'actions',
+                      label: 'Ações',
+                      render: (r) => (
+                          <div className="flex items-center gap-2">
+                            <Btn size="sm" variant="outline" icon={<Pencil size={14} />} onClick={(e) => openEdit(r, e)}>
+                              Editar
+                            </Btn>
+                            <Btn
+                                size="sm"
+                                variant="outline"
+                                icon={<Trash2 size={14} />}
+                                loading={deletingId === r.id}
+                                onClick={(e) => handleDelete(r, e)}
+                            >
+                              Excluir
+                            </Btn>
+                          </div>
+                      ),
+                    },
+                  ]}
+                  data={filtered}
+                  onRowClick={(r) => setSelected(r)}
+              />
+            </Card>
+        )}
+
+        {/* Modal Detalhes */}
+        <Modal open={!!selected} onClose={() => setSelected(null)} title="Detalhes do Paciente" size="md">
+          {selected && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 pb-4 border-b border-gray-100">
+                  <Avatar name={selected.name} size="lg" />
+                  <div className="flex-1">
+                    <p className="font-bold text-gray-900">{selected.name}</p>
+                    <p className="text-gray-500 text-sm">{selected.email}</p>
+                  </div>
+                  <Badge variant={statusBadge[selected.status]}>{statusLabel[selected.status]}</Badge>
+                </div>
+                {[
+                  ['ID', `#${selected.id}`],
+                  ['CPF', selected.cpf || 'Não informado'],
+                  ['Telefone', selected.phone || 'Não informado'],
+                ].map(([label, val]) => (
+                    <div key={label} className="flex justify-between text-sm">
+                      <span className="text-gray-500">{label}</span>
+                      <span className="font-medium text-gray-900">{val}</span>
+                    </div>
+                ))}
+              </div>
+          )}
+        </Modal>
+
+        {/* Modal Cadastro */}
+        <Modal
+            open={showAdd}
+            onClose={() => {
+              setShowAdd(false)
+              setAddError('')
+            }}
+            title="Cadastrar Novo Paciente"
+            size="md"
+        >
+          <div className="space-y-4">
+            {addError && (
+                <div className="px-4 py-3 bg-danger-light text-danger rounded-lg text-sm font-medium">{addError}</div>
+            )}
+            <div className="grid grid-cols-2 gap-4">
+              <Input
+                  label="Nome completo *"
+                  placeholder="Nome do paciente"
+                  value={newPatient.name}
+                  onChange={setNew('name')}
+              />
+              <Input label="CPF" placeholder="000.000.000-00" value={newPatient.cpf} onChange={setNew('cpf')} />
+              <Input
+                  label="E-mail *"
+                  type="email"
+                  placeholder="paciente@email.com"
+                  value={newPatient.email}
+                  onChange={setNew('email')}
+              />
+              <Input
+                  label="Senha de acesso *"
+                  type="password"
+                  placeholder="Mínimo 8 caracteres"
+                  value={newPatient.password}
+                  onChange={setNew('password')}
+              />
+              <Input
+                  label="Telefone"
+                  placeholder="(71) 99999-9999"
+                  value={newPatient.phone}
+                  onChange={setNew('phone')}
+              />
+            </div>
+            <Btn
+                variant="accent"
+                className="w-full justify-center"
+                icon={<CheckCircle size={16} />}
+                loading={saving}
+                onClick={handleCreate}
+            >
+              Cadastrar Paciente
+            </Btn>
+          </div>
+        </Modal>
+
+        {/* Modal Edição */}
+        <Modal
+            open={!!editingPatient}
+            onClose={() => {
+              setEditingPatient(null)
+              setEditError('')
+            }}
+            title="Editar Paciente"
+            size="md"
+        >
+          <div className="space-y-4">
+            {editError && (
+                <div className="px-4 py-3 bg-danger-light text-danger rounded-lg text-sm font-medium">{editError}</div>
+            )}
+            <div className="grid grid-cols-2 gap-4">
+              <Input label="Nome completo *" value={editForm.name} onChange={setEdit('name')} />
+              <Input label="CPF" placeholder="000.000.000-00" value={editForm.cpf} onChange={setEdit('cpf')} />
+              <Input label="E-mail *" type="email" value={editForm.email} onChange={setEdit('email')} />
+              <Input label="Telefone" placeholder="(71) 99999-9999" value={editForm.phone} onChange={setEdit('phone')} />
+              <div className="col-span-2">
+                <Input
+                    label="Nova senha (opcional)"
+                    type="password"
+                    placeholder="Deixe em branco para manter a senha atual"
+                    value={editForm.password}
+                    onChange={setEdit('password')}
+                />
+              </div>
+            </div>
+            <Btn
+                variant="accent"
+                className="w-full justify-center"
+                icon={<CheckCircle size={16} />}
+                loading={updating}
+                onClick={handleUpdate}
+            >
+              Salvar Alterações
+            </Btn>
+          </div>
+        </Modal>
+      </div>
   )
 }
 
