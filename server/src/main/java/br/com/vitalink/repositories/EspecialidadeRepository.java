@@ -6,4 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface EspecialidadeRepository extends JpaRepository<Especialidade, Long> {
+
+    boolean existsByNomeIgnoreCase(String nome);
 }

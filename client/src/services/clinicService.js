@@ -28,7 +28,9 @@ function normalizeSpecialty(dto) {
 }
 
 function normalizeDoctor(dto) {
-  const specialties = Array.isArray(dto.especialidades) ? dto.especialidades : []
+  const specialties = Array.isArray(dto.especialidades)
+    ? dto.especialidades.map((e) => (typeof e === 'string' ? e : e.nome))
+    : []
   return {
     id: dto.id,
     name: dto.nome,
@@ -83,6 +85,14 @@ function normalizeAppointment(dto) {
 export async function listarEspecialidades() {
   const data = await apiFetch('/api/especialidades')
   return Array.isArray(data) ? data.map(normalizeSpecialty) : []
+}
+
+export async function cadastrarEspecialidade(nome) {
+  const created = await apiFetch('/api/especialidades', {
+    method: 'POST',
+    body: JSON.stringify({ nome: nome.trim() }),
+  })
+  return normalizeSpecialty(created)
 }
 
 export async function listarTodosMedicos() {

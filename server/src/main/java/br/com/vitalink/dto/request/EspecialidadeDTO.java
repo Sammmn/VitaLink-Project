@@ -1,5 +1,6 @@
 package br.com.vitalink.dto.request;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -7,5 +8,6 @@ import lombok.Setter;
 @Setter
 public class EspecialidadeDTO {
 
+    @NotBlank(message = "Nome é obrigatório")
     private String nome;
 }

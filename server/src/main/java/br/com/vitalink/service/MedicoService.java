@@ -37,6 +37,7 @@ public class MedicoService {
 
         String email = Textos.normalizarEmail(dto.getEmail());
         String cpf = Textos.textoOuNull(dto.getCpf());
+        String registroProfissional = Textos.textoOuNull(dto.getRegistroProfissional());
 
         if (usuarioRepository.existsByEmailIgnoreCase(email)) {
             throw new ConflitoException("Email já cadastrado.");
@@ -46,7 +47,7 @@ public class MedicoService {
             throw new ConflitoException("CPF já cadastrado.");
         }
 
-        if (medicoRepository.existsByRegistroProfissional(dto.getRegistroProfissional())) {
+        if (registroProfissional != null && medicoRepository.existsByRegistroProfissional(registroProfissional)) {
             throw new ConflitoException("Registro profissional já cadastrado.");
         }
 
@@ -57,7 +58,7 @@ public class MedicoService {
         medico.setEmail(email);
         medico.setTelefone(Textos.textoOuNull(dto.getTelefone()));
 
-        medico.setRegistroProfissional(dto.getRegistroProfissional());
+        medico.setRegistroProfissional(registroProfissional);
 
         medico.setBiografia(dto.getBiografia());
 
