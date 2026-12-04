@@ -16,6 +16,7 @@ import br.com.vitalink.repositories.ConsultaRepository;
 import br.com.vitalink.repositories.PacienteRepository;
 import br.com.vitalink.repositories.ProfissionalRepository;
 import br.com.vitalink.security.UsuarioAutenticado;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -148,4 +149,43 @@ public class ConsultaService {
 
         return new ConsultaResponseDTO(consultaRepository.save(consulta));
     }
+
+    // RF07: Cancelar consulta com antecedência mínima de 24 horas
+    @Transactional
+    public ConsultaResponseDTO cancelarConsulta(Long consultaId, Long pacienteId) {
+        Consulta consulta = consultaRepository.findById(consultaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Consulta não encontrada com o ID: " + consultaId));
+
+        if (!consulta.getPaciente().getId().equals(pacienteId)) {
+            throw new AccessDeniedException("Você não tem permissão para cancelar esta consulta.");
+        }
+
+        if (consulta.getStatus() == StatusConsulta.CANCELADA) {
+            throw new RegraNegocioException("Esta consulta já foi cancelada.");
+        }
+
+        if (consulta.getStatus() == StatusConsulta.REALIZADA) {
+            throw new RegraNegocioException("Não é possível cancelar uma consulta que já foi realizada.");
+        }
+
+        LocalDateTime limiteCancelamento = consulta.getInicio().minusHours(24);
+        if (!LocalDateTime.now().isBefore(limiteCancelamento)) {
+            throw new RegraNegocioException("O cancelamento só pode ser realizado com no mínimo 24 horas de antecedência.");
+        }
+
+        agendaRepository
+                .findByProfissionalIdAndDataAndHorario(
+                        consulta.getProfissional().getId(),
+                        consulta.getInicio().toLocalDate(),
+                        consulta.getInicio().toLocalTime()
+                )
+                .ifPresent(agenda -> {
+                    agenda.setDisponivel(true);
+                    agendaRepository.save(agenda);
+                });
+
+        consulta.setStatus(StatusConsulta.CANCELADA);
+        return new ConsultaResponseDTO(consultaRepository.save(consulta));
+    }
+
 }

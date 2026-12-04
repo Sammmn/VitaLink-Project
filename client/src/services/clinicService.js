@@ -256,3 +256,10 @@ export async function removerPaciente(id) {
     method: 'DELETE',
   })
 }
+
+export async function cancelarConsulta(consultaId) {
+  const updated = await apiFetch(`/consultas/${consultaId}/cancelar`, {
+    method: 'PATCH',
+  })
+  return normalizeAppointment(updated)
+}
