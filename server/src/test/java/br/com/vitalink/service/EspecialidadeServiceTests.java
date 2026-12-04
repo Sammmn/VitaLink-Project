@@ -20,12 +20,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Antes desta funcionalidade existir, o projeto não tinha nenhuma forma de
- * cadastrar uma especialidade (nem endpoint, nem UI) — o dropdown do
- * formulário de médico ficava sempre vazio. O caso mais importante aqui é o
- * de nome duplicado, a única regra de negócio desse cadastro.
- */
+
 @ExtendWith(MockitoExtension.class)
 class EspecialidadeServiceTests {
 
