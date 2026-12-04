@@ -148,7 +148,7 @@ export async function criarHorarioAgenda({ profissionalId, data, horario }) {
   return apiFetch('/api/agendas', {
     method: 'POST',
     body: JSON.stringify({
-      profissionalId: profissionalId ?? null,
+      profissionalId,
       data,
       horario: horarioFormatado,
     }),
