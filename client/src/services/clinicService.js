@@ -191,3 +191,56 @@ export async function registrarAtendimento(consultaId, profissionalId, { diagnos
   })
   return normalizeAppointment(updated)
 }
+
+function normalizePatient(dto) {
+  return {
+    id: dto.id,
+    name: dto.nome,
+    cpf: dto.cpf || '',
+    email: dto.email || '',
+    phone: dto.telefone || '',
+    status: 'active',
+  }
+}
+
+export async function listarTodosPacientes() {
+  const data = await apiFetch('/pacientes')
+  return Array.isArray(data) ? data.map(normalizePatient) : []
+}
+
+export async function cadastrarPaciente({ nome, cpf, email, senha, telefone }) {
+  const created = await apiFetch('/pacientes', {
+    method: 'POST',
+    body: JSON.stringify({
+      nome: nome.trim(),
+      cpf: cpf?.trim() || null,
+      email: email.trim(),
+      senha,
+      telefone: telefone?.trim() || null,
+    }),
+  })
+  return normalizePatient(created)
+}
+
+export async function atualizarPaciente(id, { nome, cpf, email, telefone, senha }) {
+  const body = {
+    nome: nome.trim(),
+    cpf: cpf?.trim() || null,
+    email: email.trim(),
+    telefone: telefone?.trim() || null,
+  }
+  if (senha && senha.trim()) {
+    body.senha = senha
+  }
+  const updated = await apiFetch(`/pacientes/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
+  return normalizePatient(updated)
+}
+
+export async function removerPaciente(id) {
+  await apiFetch(`/pacientes/${id}`, {
+    method: 'DELETE',
+  })
+}
