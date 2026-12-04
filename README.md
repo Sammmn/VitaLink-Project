@@ -2,14 +2,6 @@
 
 > ✨ Conectando pacientes, clínicas e tecnologia em uma única plataforma.
 
-## 🚧 Status do Projeto
-
-**Atenção:** O VitaLink encontra-se atualmente em fase de desenvolvimento. Algumas funcionalidades podem estar incompletas, sofrer alterações ou ser adicionadas ao longo do processo de desenvolvimento.
-
-O objetivo é evoluir continuamente a plataforma até sua versão final, garantindo maior qualidade, segurança e uma melhor experiência para todos os usuários.
-
-🔄 Novas funcionalidades, melhorias de interface e otimizações podem ser implementadas a qualquer momento.
-
 ---
 
 ## 📖 Sobre o Projeto
