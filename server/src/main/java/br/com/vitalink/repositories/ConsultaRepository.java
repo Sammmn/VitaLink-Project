@@ -29,6 +29,8 @@ public interface ConsultaRepository extends JpaRepository<Consulta,Long> {
 
     boolean existsByPacienteIdAndInicioAndStatusNot(Long pacienteId, LocalDateTime inicio, StatusConsulta status);
 
+    boolean existsByPacienteId(Long pacienteId);
+
     List<Consulta> findByPacienteIdOrderByInicioDesc(Long pacienteId);
 
     List<Consulta> findByProfissionalIdOrderByInicioDesc(Long profissionalId);

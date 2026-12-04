@@ -58,7 +58,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/fisioterapeutas").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/agendas").hasAnyRole("ADMIN", "PROFISSIONAL")
                         .requestMatchers(HttpMethod.POST, "/pacientes").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/pacientes", "/pacientes/**").hasAnyRole("ADMIN", "PROFISSIONAL")
+                        .requestMatchers(HttpMethod.PUT, "/pacientes/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/pacientes/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/consultas").hasRole("PACIENTE")
+                        .requestMatchers(HttpMethod.PATCH, "/consultas/*/cancelar").hasRole("PACIENTE")
                         .requestMatchers(HttpMethod.GET, "/consultas/historico").hasAnyRole("PACIENTE", "PROFISSIONAL", "ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(new JwtAuthFilter(jwtService), UsernamePasswordAuthenticationFilter.class);

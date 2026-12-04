@@ -3,6 +3,7 @@ import { useApp } from '../AppContext'
 import {
   agendarConsulta,
   buscarHorariosDisponiveis,
+  cancelarConsulta,
   listarEspecialidades,
   listarMedicosPorEspecialidade,
 } from '../services/clinicService'
@@ -60,188 +61,212 @@ function renderSpecialtyIcon(iconKey, size = 22) {
 
 // ── Patient Dashboard ─────────────────────────────────────────────────────────
 export function PatientDashboard() {
-  const { navigate, user, appointments: allAppointments, loadingAppointments } = useApp()
+  const { navigate, user, appointments: allAppointments, loadingAppointments, refreshAppointments } = useApp()
   const { show, ToastEl } = useToast()
+  const [cancellingId, setCancellingId] = useState(null)
   const firstName = user.name.split(' ')[0]
 
   const upcoming = [...allAppointments]
-    .filter((a) => a.rawStatus === 'AGENDADA')
-    .sort((a, b) => `${a.dateISO} ${a.time}`.localeCompare(`${b.dateISO} ${b.time}`))
+      .filter((a) => a.rawStatus === 'AGENDADA')
+      .sort((a, b) => `${a.dateISO} ${a.time}`.localeCompare(`${b.dateISO} ${b.time}`))
 
   const completedCount = allAppointments.filter((a) => a.rawStatus === 'REALIZADA').length
   const next = upcoming[0]
 
-  const cancel = () => {
-    show('Endpoint de cancelamento ainda não foi disponibilizado no backend.', 'info')
+  const handleCancel = async (consulta) => {
+    if (!consulta || cancellingId) return
+    const confirmar = window.confirm(
+        `Deseja cancelar a consulta com ${consulta.doctor} no dia ${consulta.date} às ${consulta.time}?`,
+    )
+    if (!confirmar) return
+
+    setCancellingId(consulta.id)
+    try {
+      await cancelarConsulta(consulta.id)
+      await refreshAppointments()
+      show('Consulta cancelada com sucesso!', 'success')
+    } catch (err) {
+      show(err.message || 'Não foi possível cancelar a consulta.', 'error')
+    } finally {
+      setCancellingId(null)
+    }
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
-      {ToastEl}
-      <PageHeader
-        title={`Olá, ${firstName} 👋`}
-        subtitle="Aqui está um resumo da sua saúde hoje"
-        actions={
-          <Btn onClick={() => navigate('patient-schedule')} variant="accent" icon={<Plus size={16} />}>
-            Agendar Consulta
-          </Btn>
-        }
-      />
+      <div className="max-w-4xl mx-auto">
+        {ToastEl}
+        <PageHeader
+            title={`Olá, ${firstName} 👋`}
+            subtitle="Aqui está um resumo da sua saúde hoje"
+            actions={
+              <Btn onClick={() => navigate('patient-schedule')} variant="accent" icon={<Plus size={16} />}>
+                Agendar Consulta
+              </Btn>
+            }
+        />
 
-      {/* Next appointment highlight */}
-      {next && (
-        <div
-          className="rounded-2xl p-6 mb-6 text-white relative overflow-hidden"
-          style={{ background: 'linear-gradient(135deg, #1a3a6b 0%, #0e9f8e 100%)' }}
-        >
-          <div
-            className="absolute right-0 top-0 w-48 h-48 rounded-full opacity-10"
-            style={{ background: 'white', transform: 'translate(40%, -40%)' }}
-          />
-          <p className="text-white/70 text-sm font-medium mb-1">Próxima Consulta</p>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-bold mb-3" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-                {next.doctor}
-              </h2>
-              <div className="flex flex-wrap gap-3">
+        {/* Next appointment highlight */}
+        {next && (
+            <div
+                className="rounded-2xl p-6 mb-6 text-white relative overflow-hidden"
+                style={{ background: 'linear-gradient(135deg, #1a3a6b 0%, #0e9f8e 100%)' }}
+            >
+              <div
+                  className="absolute right-0 top-0 w-48 h-48 rounded-full opacity-10"
+                  style={{ background: 'white', transform: 'translate(40%, -40%)' }}
+              />
+              <p className="text-white/70 text-sm font-medium mb-1">Próxima Consulta</p>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-bold mb-3" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+                    {next.doctor}
+                  </h2>
+                  <div className="flex flex-wrap gap-3">
                 <span className="flex items-center gap-1.5 text-sm text-white/80">
                   <Stethoscope size={14} /> {next.specialty}
                 </span>
-                <span className="flex items-center gap-1.5 text-sm text-white/80">
+                    <span className="flex items-center gap-1.5 text-sm text-white/80">
                   <Calendar size={14} /> {next.date} · {next.time}
                 </span>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <span className="bg-success text-white text-xs font-bold px-3 py-1.5 rounded-full">Agendada</span>
+                  <button
+                      onClick={() => handleCancel(next)}
+                      disabled={cancellingId === next.id}
+                      className="text-white/80 hover:text-white text-xs font-medium underline disabled:opacity-50"
+                  >
+                    {cancellingId === next.id ? 'Cancelando...' : 'Cancelar'}
+                  </button>
+                </div>
               </div>
             </div>
-            <div className="flex flex-col gap-2">
-              <span className="bg-success text-white text-xs font-bold px-3 py-1.5 rounded-full">Agendada</span>
-              <button onClick={cancel} className="text-white/80 hover:text-white text-xs font-medium underline">
-                Cancelar
-              </button>
-            </div>
-          </div>
+        )}
+
+        {/* Stats */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <StatCard
+              label="Consultas Realizadas"
+              value={completedCount}
+              icon={<CheckCircle size={20} />}
+              color="accent"
+          />
+          <StatCard
+              label="Consultas Agendadas"
+              value={upcoming.length}
+              icon={<Calendar size={20} />}
+              color="primary"
+          />
+          <StatCard label="Documentos" value="8" icon={<FileText size={20} />} color="success" />
+          <StatCard label="Notificações" value="3" icon={<Bell size={20} />} color="warning" />
         </div>
-      )}
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard
-          label="Consultas Realizadas"
-          value={completedCount}
-          icon={<CheckCircle size={20} />}
-          color="accent"
-        />
-        <StatCard
-          label="Consultas Agendadas"
-          value={upcoming.length}
-          icon={<Calendar size={20} />}
-          color="primary"
-        />
-        <StatCard label="Documentos" value="8" icon={<FileText size={20} />} color="success" />
-        <StatCard label="Notificações" value="3" icon={<Bell size={20} />} color="warning" />
-      </div>
-
-      {/* Quick actions + upcoming */}
-      <div className="grid lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <h3 className="font-bold text-gray-900 mb-3" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-            Consultas Agendadas
-          </h3>
-          <div className="space-y-3">
-            {loadingAppointments && <p className="text-sm text-gray-500">Carregando consultas...</p>}
-            {!loadingAppointments && upcoming.length === 0 && (
-              <EmptyState
-                icon={<Calendar size={32} />}
-                title="Nenhuma consulta agendada"
-                description="Agende uma consulta para vê-la aqui."
-              />
-            )}
-            {upcoming.map((apt) => (
-              <Card key={apt.id} className="p-4">
-                <div className="flex items-center gap-3">
-                  <Avatar name={apt.doctor} />
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-gray-900 text-sm">{apt.doctor}</p>
-                    <p className="text-xs text-gray-500">{apt.specialty}</p>
-                    <div className="flex items-center gap-3 mt-1">
+        {/* Quick actions + upcoming */}
+        <div className="grid lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2">
+            <h3 className="font-bold text-gray-900 mb-3" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+              Consultas Agendadas
+            </h3>
+            <div className="space-y-3">
+              {loadingAppointments && <p className="text-sm text-gray-500">Carregando consultas...</p>}
+              {!loadingAppointments && upcoming.length === 0 && (
+                  <EmptyState
+                      icon={<Calendar size={32} />}
+                      title="Nenhuma consulta agendada"
+                      description="Agende uma consulta para vê-la aqui."
+                  />
+              )}
+              {upcoming.map((apt) => (
+                  <Card key={apt.id} className="p-4">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={apt.doctor} />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-gray-900 text-sm">{apt.doctor}</p>
+                        <p className="text-xs text-gray-500">{apt.specialty}</p>
+                        <div className="flex items-center gap-3 mt-1">
                       <span className="flex items-center gap-1 text-xs text-gray-500">
                         <Calendar size={12} /> {apt.date}
                       </span>
-                      <span className="flex items-center gap-1 text-xs text-gray-500">
+                          <span className="flex items-center gap-1 text-xs text-gray-500">
                         <Clock size={12} /> {apt.time}
                       </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-2">
+                        <Badge variant="success">Agendada</Badge>
+                        <button
+                            onClick={() => handleCancel(apt)}
+                            disabled={cancellingId === apt.id}
+                            className="text-xs text-danger hover:underline disabled:opacity-50"
+                        >
+                          {cancellingId === apt.id ? 'Cancelando...' : 'Cancelar'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-2">
-                    <Badge variant="success">Agendada</Badge>
-                    <button onClick={cancel} className="text-xs text-danger hover:underline">
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              </Card>
-            ))}
+                  </Card>
+              ))}
+            </div>
           </div>
-        </div>
 
-        {/* Quick nav */}
-        <div>
-          <h3 className="font-bold text-gray-900 mb-3" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-            Acesso Rápido
-          </h3>
-          <div className="space-y-2">
-            {[
-              {
-                icon: <Calendar size={18} />,
-                label: 'Agendar Consulta',
-                page: 'patient-schedule',
-                color: '#0e9f8e',
-                bg: '#e6f7f5',
-              },
-              {
-                icon: <Clock size={18} />,
-                label: 'Histórico',
-                page: 'patient-history',
-                color: '#1a3a6b',
-                bg: '#ebf0fb',
-              },
-              {
-                icon: <DollarSign size={18} />,
-                label: 'Orçamentos',
-                page: 'patient-budgets',
-                color: '#f59e0b',
-                bg: '#fffbeb',
-              },
-              {
-                icon: <FolderOpen size={18} />,
-                label: 'Documentos',
-                page: 'patient-documents',
-                color: '#8b5cf6',
-                bg: '#f5f3ff',
-              },
-            ].map((item) => (
-              <button
-                key={item.page}
-                onClick={() => navigate(item.page)}
-                className="w-full flex items-center gap-3 p-4 bg-white rounded-xl border border-gray-200 hover:shadow-md hover:-translate-y-0.5 transition-all text-left group"
-              >
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                  style={{ background: item.bg, color: item.color }}
-                >
-                  {item.icon}
-                </div>
-                <span className="font-medium text-gray-700 text-sm">{item.label}</span>
-                <ChevronRight
-                  size={16}
-                  className="ml-auto text-gray-300 group-hover:text-gray-500 group-hover:translate-x-0.5 transition"
-                />
-              </button>
-            ))}
+          {/* Quick nav */}
+          <div>
+            <h3 className="font-bold text-gray-900 mb-3" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+              Acesso Rápido
+            </h3>
+            <div className="space-y-2">
+              {[
+                {
+                  icon: <Calendar size={18} />,
+                  label: 'Agendar Consulta',
+                  page: 'patient-schedule',
+                  color: '#0e9f8e',
+                  bg: '#e6f7f5',
+                },
+                {
+                  icon: <Clock size={18} />,
+                  label: 'Histórico',
+                  page: 'patient-history',
+                  color: '#1a3a6b',
+                  bg: '#ebf0fb',
+                },
+                {
+                  icon: <DollarSign size={18} />,
+                  label: 'Orçamentos',
+                  page: 'patient-budgets',
+                  color: '#f59e0b',
+                  bg: '#fffbeb',
+                },
+                {
+                  icon: <FolderOpen size={18} />,
+                  label: 'Documentos',
+                  page: 'patient-documents',
+                  color: '#8b5cf6',
+                  bg: '#f5f3ff',
+                },
+              ].map((item) => (
+                  <button
+                      key={item.page}
+                      onClick={() => navigate(item.page)}
+                      className="w-full flex items-center gap-3 p-4 bg-white rounded-xl border border-gray-200 hover:shadow-md hover:-translate-y-0.5 transition-all text-left group"
+                  >
+                    <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                        style={{ background: item.bg, color: item.color }}
+                    >
+                      {item.icon}
+                    </div>
+                    <span className="font-medium text-gray-700 text-sm">{item.label}</span>
+                    <ChevronRight
+                        size={16}
+                        className="ml-auto text-gray-300 group-hover:text-gray-500 group-hover:translate-x-0.5 transition"
+                    />
+                  </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
-    </div>
   )
 }
 

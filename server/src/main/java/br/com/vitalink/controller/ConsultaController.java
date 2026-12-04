@@ -64,4 +64,15 @@ public class ConsultaController {
         ConsultaResponseDTO resultado = consultaService.marcarComoRealizada(id, profissionalId, dados);
         return ResponseEntity.ok(resultado);
     }
+
+    // RF07: PATCH /consultas/{id}/cancelar
+    @PatchMapping("/{id}/cancelar")
+    public ResponseEntity<ConsultaResponseDTO> cancelarConsulta(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UsuarioAutenticado usuario
+    ) {
+        ConsultaResponseDTO consultaCancelada = consultaService.cancelarConsulta(id, usuario.id());
+        return ResponseEntity.ok(consultaCancelada);
+    }
+
 }
