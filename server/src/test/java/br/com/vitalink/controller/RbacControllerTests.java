@@ -21,6 +21,7 @@ import java.time.LocalTime;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -71,6 +72,15 @@ class RbacControllerTests {
         paciente.setEmail("paciente.fixture.rbac@teste.com");
         paciente.setSenha("hash-irrelevante");
         return pacienteRepository.save(paciente);
+    }
+
+    private Agenda salvarAgenda(Medico medico) {
+        Agenda agenda = new Agenda();
+        agenda.setProfissional(medico);
+        agenda.setData(LocalDate.now().plusDays(5));
+        agenda.setHorario(LocalTime.of(9, 0));
+        agenda.setDisponivel(true);
+        return agendaRepository.save(agenda);
     }
 
     
@@ -214,23 +224,27 @@ class RbacControllerTests {
                 .andExpect(status().isForbidden());
     }
 
-    
-    // POST /api/agendas 
+
+    // POST /api/agendas
     @Test
     void criarAgendaComTokenAdminRetorna201Test() throws Exception {
+        Medico medico = salvarMedico();
+
         mockMvc.perform(post("/api/agendas")
                         .header("Authorization", "Bearer " + tokenAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"data\":\"2027-01-10\",\"horario\":\"09:00:00\",\"disponivel\":true}"))
+                        .content("{\"profissionalId\":" + medico.getId() + ",\"data\":\"2027-01-10\",\"horario\":\"09:00:00\"}"))
                 .andExpect(status().isCreated());
     }
 
     @Test
     void criarAgendaComTokenProfissionalRetorna201Test() throws Exception {
+        Medico medico = salvarMedico();
+
         mockMvc.perform(post("/api/agendas")
-                        .header("Authorization", "Bearer " + tokenProfissional(1L))
+                        .header("Authorization", "Bearer " + tokenProfissional(medico.getId()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"data\":\"2027-01-10\",\"horario\":\"09:00:00\",\"disponivel\":true}"))
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"09:00:00\"}"))
                 .andExpect(status().isCreated());
     }
 
@@ -239,7 +253,7 @@ class RbacControllerTests {
         mockMvc.perform(post("/api/agendas")
                         .header("Authorization", "Bearer " + tokenPaciente(1L))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"data\":\"2027-01-10\",\"horario\":\"09:00:00\",\"disponivel\":true}"))
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"09:00:00\"}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -247,7 +261,65 @@ class RbacControllerTests {
     void criarAgendaSemTokenRetorna401Test() throws Exception {
         mockMvc.perform(post("/api/agendas")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"data\":\"2027-01-10\",\"horario\":\"09:00:00\",\"disponivel\":true}"))
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"09:00:00\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+
+    // PUT /api/agendas/{id}
+    @Test
+    void atualizarAgendaComTokenAdminRetorna200Test() throws Exception {
+        Agenda agenda = salvarAgenda(salvarMedico());
+
+        mockMvc.perform(put("/api/agendas/" + agenda.getId())
+                        .header("Authorization", "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"10:00:00\",\"disponivel\":false}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void atualizarAgendaComTokenProfissionalDonoRetorna200Test() throws Exception {
+        Medico medico = salvarMedico();
+        Agenda agenda = salvarAgenda(medico);
+
+        mockMvc.perform(put("/api/agendas/" + agenda.getId())
+                        .header("Authorization", "Bearer " + tokenProfissional(medico.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"10:00:00\",\"disponivel\":false}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void atualizarAgendaComTokenProfissionalNaoDonoRetorna403Test() throws Exception {
+        Medico medico = salvarMedico();
+        Agenda agenda = salvarAgenda(medico);
+
+        mockMvc.perform(put("/api/agendas/" + agenda.getId())
+                        .header("Authorization", "Bearer " + tokenProfissional(medico.getId() + 999))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"10:00:00\",\"disponivel\":false}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void atualizarAgendaComTokenPacienteRetorna403Test() throws Exception {
+        Agenda agenda = salvarAgenda(salvarMedico());
+
+        mockMvc.perform(put("/api/agendas/" + agenda.getId())
+                        .header("Authorization", "Bearer " + tokenPaciente(1L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"10:00:00\",\"disponivel\":false}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void atualizarAgendaSemTokenRetorna401Test() throws Exception {
+        Agenda agenda = salvarAgenda(salvarMedico());
+
+        mockMvc.perform(put("/api/agendas/" + agenda.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"10:00:00\",\"disponivel\":false}"))
                 .andExpect(status().isUnauthorized());
     }
 

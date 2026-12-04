@@ -137,20 +137,32 @@ export async function buscarHorariosDisponiveis(medicoId, dataISO) {
   const data = await apiFetch(`/api/agendas/medico/${medicoId}/data/${dataISO}`)
   const horarios = Array.isArray(data?.horarios) ? data.horarios : []
   return horarios.map((h) => ({
+    id: h.id,
     time: (h.horario || '').slice(0, 5),
     available: Boolean(h.disponivel),
   }))
 }
 
-export async function criarHorarioAgenda({ profissionalId, data, horario, disponivel = true }) {
+export async function criarHorarioAgenda({ profissionalId, data, horario }) {
   const horarioFormatado = horario.length === 5 ? `${horario}:00` : horario
   return apiFetch('/api/agendas', {
     method: 'POST',
     body: JSON.stringify({
+      profissionalId: profissionalId ?? null,
+      data,
+      horario: horarioFormatado,
+    }),
+  })
+}
+
+export async function atualizarHorarioAgenda(agendaId, { data, horario, disponivel }) {
+  const horarioFormatado = horario.length === 5 ? `${horario}:00` : horario
+  return apiFetch(`/api/agendas/${agendaId}`, {
+    method: 'PUT',
+    body: JSON.stringify({
       data,
       horario: horarioFormatado,
       disponivel,
-      profissional: { id: profissionalId },
     }),
   })
 }

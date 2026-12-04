@@ -1,9 +1,15 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../AppContext'
-import { obterAgendaProfissional, registrarAtendimento } from '../services/clinicService'
+import {
+  obterAgendaProfissional,
+  registrarAtendimento,
+  buscarHorariosDisponiveis,
+  criarHorarioAgenda,
+  atualizarHorarioAgenda,
+} from '../services/clinicService'
 import { Card, Btn, Badge, Avatar, Input, Modal, StatCard, EmptyState, PageHeader } from '../components/ui'
 import { useToast } from '../components/useToast'
-import { Calendar, Clock, ChevronRight, CheckCircle, X, Bell, AlertCircle, Edit3, Save } from 'lucide-react'
+import { Calendar, Clock, ChevronRight, CheckCircle, X, Bell, AlertCircle, Edit3, Save, Plus } from 'lucide-react'
 
 const statusConfig = {
   completed: { label: 'Realizado', badge: 'success', dot: 'bg-success' },
@@ -587,108 +593,174 @@ function ConsultationEditor({ current, userId, patientHistory, onSaved, onError 
 }
 
 // ── Doctor Availability ───────────────────────────────────────────────────────
+const AVAILABILITY_TIME_OPTIONS = [
+  '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
+  '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30',
+]
+
 export function DoctorAvailabilityPage() {
+  const { user } = useApp()
   const { show, ToastEl } = useToast()
-  const days = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta']
-  const slots = [
-    '07:00',
-    '07:30',
-    '08:00',
-    '08:30',
-    '09:00',
-    '09:30',
-    '10:00',
-    '10:30',
-    '11:00',
-    '11:30',
-    '13:00',
-    '13:30',
-    '14:00',
-    '14:30',
-    '15:00',
-    '15:30',
-    '16:00',
-    '16:30',
-    '17:00',
-    '17:30',
-  ]
+  const todayISO = useMemo(() => new Date().toISOString().split('T')[0], [])
 
-  const [availability, setAvailability] = useState({
-    Segunda: new Set(['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00']),
-    Terça: new Set(['08:00', '08:30', '09:00', '14:00', '14:30', '15:00']),
-    Quarta: new Set(['07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00', '10:30']),
-    Quinta: new Set(['09:00', '09:30', '10:00', '10:30', '11:00', '13:00', '13:30']),
-    Sexta: new Set(['08:00', '08:30', '09:00', '09:30']),
-  })
+  const showRef = useRef(show)
+  useEffect(() => {
+    showRef.current = show
+  }, [show])
 
-  const toggle = (day, slot) => {
-    setAvailability((prev) => {
-      const next = new Set(prev[day])
-      next.has(slot) ? next.delete(slot) : next.add(slot)
-      return { ...prev, [day]: next }
-    })
+  const [selectedDate, setSelectedDate] = useState(todayISO)
+  const [slots, setSlots] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [newTime, setNewTime] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [togglingId, setTogglingId] = useState(null)
+  const [reloadToken, setReloadToken] = useState(0)
+
+  useEffect(() => {
+    if (!user?.id || !selectedDate) return
+    let active = true
+    buscarHorariosDisponiveis(user.id, selectedDate)
+      .then((list) => {
+        if (active) setSlots(list.sort((a, b) => a.time.localeCompare(b.time)))
+      })
+      .catch((err) => {
+        if (active) {
+          setSlots([])
+          showRef.current(err.message || 'Erro ao carregar horários.', 'error')
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [user?.id, selectedDate, reloadToken])
+
+  const handleSelecionarData = (e) => {
+    setSelectedDate(e.target.value)
+    setLoading(true)
+  }
+
+  const recarregar = () => {
+    setLoading(true)
+    setReloadToken((t) => t + 1)
+  }
+
+  const horariosDisponiveisParaAdicionar = AVAILABILITY_TIME_OPTIONS.filter(
+    (t) => !slots.some((s) => s.time === t),
+  )
+
+  const handleAdicionar = async () => {
+    if (!newTime) {
+      show('Selecione um horário para cadastrar.', 'error')
+      return
+    }
+    setAdding(true)
+    try {
+      await criarHorarioAgenda({ data: selectedDate, horario: newTime })
+      show('Horário cadastrado com sucesso!', 'success')
+      setNewTime('')
+      recarregar()
+    } catch (err) {
+      show(err.message || 'Erro ao cadastrar horário.', 'error')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  const handleToggleDisponibilidade = async (slot) => {
+    setTogglingId(slot.id)
+    try {
+      await atualizarHorarioAgenda(slot.id, {
+        data: selectedDate,
+        horario: slot.time,
+        disponivel: !slot.available,
+      })
+      recarregar()
+    } catch (err) {
+      show(err.message || 'Erro ao atualizar horário.', 'error')
+    } finally {
+      setTogglingId(null)
+    }
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-3xl mx-auto">
       {ToastEl}
       <PageHeader
         title="Configurar Disponibilidade"
-        subtitle="Defina seus horários de atendimento por dia da semana"
-        actions={
-          <Btn
-            variant="accent"
-            icon={<Save size={16} />}
-            onClick={() => show('Disponibilidade salva localmente.', 'success')}
-          >
-            Salvar Alterações
-          </Btn>
-        }
+        subtitle="Cadastre os dias e horários em que você atende"
       />
-      <div className="flex gap-4 text-xs text-gray-500 mb-5">
-        <span className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded-sm bg-accent" /> Disponível
-        </span>
-        <span className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded-sm bg-white border border-gray-300" /> Indisponível
-        </span>
-      </div>
-      <div className="overflow-x-auto">
-        <Card className="p-5">
-          <div className="grid" style={{ gridTemplateColumns: '100px repeat(5, 1fr)', gap: '6px' }}>
-            <div />
-            {days.map((d) => (
-              <div
-                key={d}
-                className="text-center text-sm font-bold text-gray-900 pb-3 border-b border-gray-100"
-                style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
-              >
-                {d}
-              </div>
-            ))}
-            {slots.map((slot) => (
-              <Fragment key={slot}>
-                <div className="text-right pr-3 text-xs text-gray-400 font-medium flex items-center justify-end">
-                  {slot}
-                </div>
-                {days.map((day) => {
-                  const active = availability[day]?.has(slot)
-                  return (
-                    <button
-                      key={`${day}-${slot}`}
-                      onClick={() => toggle(day, slot)}
-                      className={`h-9 rounded-lg text-xs font-medium transition-all ${active ? 'text-white shadow-sm' : 'bg-gray-50 text-gray-300 hover:bg-gray-100'}`}
-                      style={active ? { background: '#0e9f8e' } : {}}
-                    >
-                      {active ? '✓' : ''}
-                    </button>
-                  )
-                })}
-              </Fragment>
-            ))}
+
+      <Card className="p-5 mb-6">
+        <div className="flex flex-wrap items-end gap-4">
+          <div>
+            <label className="text-sm font-medium text-gray-700 block mb-1.5">Data</label>
+            <input
+              type="date"
+              min={todayISO}
+              value={selectedDate}
+              onChange={handleSelecionarData}
+              className="border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+            />
           </div>
-        </Card>
-      </div>
+          <div>
+            <label className="text-sm font-medium text-gray-700 block mb-1.5">Novo horário</label>
+            <select
+              value={newTime}
+              onChange={(e) => setNewTime(e.target.value)}
+              className="border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+            >
+              <option value="">Selecione...</option>
+              {horariosDisponiveisParaAdicionar.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Btn variant="accent" icon={<Plus size={16} />} onClick={handleAdicionar} loading={adding} disabled={!newTime}>
+            Adicionar Horário
+          </Btn>
+        </div>
+      </Card>
+
+      <h3 className="font-semibold text-gray-900 mb-3" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+        Horários cadastrados nesta data
+      </h3>
+
+      {loading && <p className="text-sm text-gray-500">Carregando horários...</p>}
+      {!loading && slots.length === 0 && (
+        <EmptyState
+          icon={<Clock size={32} />}
+          title="Nenhum horário cadastrado"
+          description="Adicione um horário acima para começar a atender nesta data."
+        />
+      )}
+      {!loading && slots.length > 0 && (
+        <div className="grid sm:grid-cols-2 gap-3">
+          {slots.map((slot) => (
+            <Card key={slot.id} className="p-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className={`w-2.5 h-2.5 rounded-full ${slot.available ? 'bg-success' : 'bg-gray-300'}`} />
+                <span className="font-semibold text-gray-900">{slot.time}</span>
+                <Badge variant={slot.available ? 'success' : 'neutral'}>
+                  {slot.available ? 'Disponível' : 'Indisponível'}
+                </Badge>
+              </div>
+              <Btn
+                size="sm"
+                variant="outline"
+                onClick={() => handleToggleDisponibilidade(slot)}
+                loading={togglingId === slot.id}
+              >
+                {slot.available ? 'Bloquear' : 'Reabrir'}
+              </Btn>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

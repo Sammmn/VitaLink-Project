@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -166,8 +167,62 @@ class ValidacaoControllerTests {
                 .andExpect(jsonPath("$.campos.horario").exists());
     }
 
-    
-    // PsicologoDTO -- POST /psicologos 
+
+    // AgendaRequestDTO -- POST /api/agendas
+    @Test
+    void criarAgendaComDataNulaRetorna400Test() throws Exception {
+        mockMvc.perform(post("/api/agendas")
+                        .header("Authorization", "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profissionalId\":1,\"horario\":\"09:00:00\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.data").exists());
+    }
+
+    @Test
+    void criarAgendaComHorarioNuloRetorna400Test() throws Exception {
+        mockMvc.perform(post("/api/agendas")
+                        .header("Authorization", "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profissionalId\":1,\"data\":\"2027-01-10\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.horario").exists());
+    }
+
+
+    // AgendaUpdateRequestDTO -- PUT /api/agendas/{id}
+    @Test
+    void atualizarAgendaComDataNulaRetorna400Test() throws Exception {
+        mockMvc.perform(put("/api/agendas/1")
+                        .header("Authorization", "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"horario\":\"09:00:00\",\"disponivel\":true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.data").exists());
+    }
+
+    @Test
+    void atualizarAgendaComHorarioNuloRetorna400Test() throws Exception {
+        mockMvc.perform(put("/api/agendas/1")
+                        .header("Authorization", "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"data\":\"2027-01-10\",\"disponivel\":true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.horario").exists());
+    }
+
+    @Test
+    void atualizarAgendaComDisponivelNuloRetorna400Test() throws Exception {
+        mockMvc.perform(put("/api/agendas/1")
+                        .header("Authorization", "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"data\":\"2027-01-10\",\"horario\":\"09:00:00\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.disponivel").exists());
+    }
+
+
+    // PsicologoDTO -- POST /psicologos
     @Test
     void cadastrarPsicologoComRegistroProfissionalEmBrancoRetorna400Test() throws Exception {
         mockMvc.perform(post("/psicologos")
